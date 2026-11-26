@@ -81,69 +81,175 @@ function copyText(text) {
 }
 
 async function getGoogleTabs() {
-  const all = await ext.tabs.query({});
-  return all
-    .filter((t) => {
-      try {
-        const h = new URL(t.url || "").hostname;
-        return h === "google.com" || h.endsWith(".google.com") || h === "google.co.id" || h.endsWith(".google.co.id");
-      } catch {
-        return false;
-      }
-    })
-    .sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0));
+  const api = typeof browser !== "undefined" ? browser : ext;
+  let all = [];
+  try {
+    all = await api.tabs.query({});
+  } catch {
+    all = await api.tabs.query({ active: true, currentWindow: true });
+  }
+
+  const isGoogleHost = (urlStr) => {
+    try {
+      const h = new URL(urlStr || "").hostname;
+      return (
+        h === "google.com" ||
+        h.endsWith(".google.com") ||
+        h === "google.co.id" ||
+        h.endsWith(".google.co.id")
+      );
+    } catch {
+      return false;
+    }
+  };
+
+  const matched = all.filter((t) => isGoogleHost(t.url));
+  if (matched.length > 0) {
+    return matched.sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0));
+  }
+  // Fallback di Chrome jika t.url disembunyikan karena izin tabs belum aktif: coba tab aktif saat ini
+  return all.filter((t) => t.active);
 }
 
 async function syncToGoogleTab(text, autoSend = false) {
+  const api = typeof browser !== "undefined" ? browser : ext;
   const tabs = await getGoogleTabs();
   let synced = 0;
 
+  const injector = (val, shouldSend) => {
+    const isVisible = (el) => {
+      if (!el) return false;
+      const style = window.getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden") return false;
+      const rect = el.getBoundingClientRect();
+      return rect.width > 40 && rect.height > 15;
+    };
+
+    // Prioritaskan editor chat utama Google / Gemini / AI Mode sebelum fallback ke search box
+    const prioritySelectors = [
+      'rich-textarea div[contenteditable="true"]',
+      'div[contenteditable="true"][role="textbox"]',
+      'textarea[aria-label*="Ask" i]',
+      'textarea[aria-label*="Tanya" i]',
+      'textarea[aria-label*="Prompt" i]',
+      'textarea[aria-label*="Message" i]',
+      'div[contenteditable="true"]',
+      'textarea:not([name="q"])',
+      'textarea[name="q"]'
+    ];
+
+    let el = null;
+    for (const sel of prioritySelectors) {
+      const found = Array.from(document.querySelectorAll(sel)).filter(isVisible);
+      if (found.length > 0) {
+        el = found[0];
+        break;
+      }
+    }
+    if (!el) return false;
+
+    el.focus();
+    el.click();
+
+    if (el instanceof HTMLTextAreaElement) {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+      const next = el.value ? `${el.value}\n\n${val}` : val;
+      if (setter) setter.call(el, next);
+      else el.value = next;
+      el.selectionStart = el.selectionEnd = next.length;
+      el.dispatchEvent(new InputEvent("input", { bubbles: true, data: val, inputType: "insertText" }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    } else {
+      // Hapus teks lama (jika ada) & pindahkan kursor ke akhir contenteditable
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(range);
+
+      // 1. Coba simulasi Paste event (paling dipercaya oleh Angular/Polymer di Chrome)
+      let pasted = false;
+      try {
+        const dt = new DataTransfer();
+        dt.setData("text/plain", val);
+        const pasteEvt = new ClipboardEvent("paste", {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: dt
+        });
+        pasted = !el.dispatchEvent(pasteEvt);
+      } catch {}
+
+      // 2. Jika paste event tidak ditangani listener halaman, gunakan execCommand + InputEvent
+      if (!pasted && (!el.textContent || !el.textContent.includes(val.slice(0, 24)))) {
+        document.execCommand("selectAll", false, null);
+        const ok = document.execCommand("insertText", false, val);
+        if (!ok) {
+          el.textContent = val;
+        }
+        el.dispatchEvent(
+          new InputEvent("input", {
+            bubbles: true,
+            cancelable: true,
+            data: val,
+            inputType: "insertText"
+          })
+        );
+      }
+    }
+
+    if (shouldSend) {
+      setTimeout(() => {
+        const container =
+          el.closest("form, rich-textarea, [role='search'], [class*='input' i]")?.parentElement ||
+          document.body;
+        const sendBtn =
+          container.querySelector(
+            'button[aria-label*="Kirim" i], button[aria-label*="Send" i], button[aria-label*="Submit" i], button[data-testid*="send" i], button[type="submit"]'
+          ) ||
+          Array.from(container.querySelectorAll("button")).find(
+            (b) => !b.disabled && b.getAttribute("aria-disabled") !== "true" && isVisible(b)
+          );
+
+        if (sendBtn && !sendBtn.disabled) {
+          sendBtn.click();
+        } else {
+          el.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "Enter",
+              code: "Enter",
+              keyCode: 13,
+              which: 13,
+              bubbles: true,
+              cancelable: true
+            })
+          );
+        }
+      }, 200);
+    }
+
+    return true;
+  };
+
   for (const t of tabs) {
+    if (!t.id) continue;
     try {
-      const res = await ext.scripting.executeScript({
+      const res = await api.scripting.executeScript({
         target: { tabId: t.id },
-        func: (val, shouldSend) => {
-          const candidates = Array.from(
-            document.querySelectorAll('textarea:not([name="q"]), [contenteditable="true"][role="textbox"], [contenteditable="true"], textarea[name="q"]')
-          ).filter((el) => el.offsetParent !== null || el.getClientRects().length > 0);
-          const el = candidates.at(-1);
-          if (!el) return false;
-
-          el.focus();
-          if (el.tagName === "TEXTAREA" || el.value !== undefined) {
-            const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
-            const next = el.value ? `${el.value}\n\n${val}` : val;
-            setter ? setter.call(el, next) : (el.value = next);
-            el.dispatchEvent(new Event("input", { bubbles: true }));
-            el.dispatchEvent(new Event("change", { bubbles: true }));
-          } else {
-            document.execCommand("selectAll", false, null);
-            document.execCommand("insertText", false, val);
-            el.dispatchEvent(new InputEvent("input", { bubbles: true, data: val, inputType: "insertText" }));
-          }
-
-          if (shouldSend) {
-            setTimeout(() => {
-              const root = el.closest("form, [role='search'], div") || document;
-              const sendBtn =
-                root.querySelector('button[aria-label*="Kirim"], button[aria-label*="Send"], button[aria-label*="Submit"], button[type="submit"]') ||
-                Array.from(root.querySelectorAll("button")).filter((b) => !b.disabled && b.offsetParent !== null).at(-1);
-              if (sendBtn && !sendBtn.disabled) sendBtn.click();
-              else el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true }));
-            }, 150);
-          }
-          return true;
-        },
+        func: injector,
         args: [text, autoSend]
       });
-      if (res?.at(0)?.result) {
+      if (res && res[0] && res[0].result) {
         synced++;
         break;
       }
-    } catch {}
+    } catch (err) {
+      console.warn("[githubCache] Failed injecting into tab:", t.id, err);
+    }
   }
   return synced;
 }
+
 async function dispatchPayload(payload, statusTitle) {
   copyText(payload);
   const autoSend = Boolean(document.getElementById("chkAutoSend")?.checked);
