@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
+<plist version="1.0"><dict>
+    <key>CFBundleExecutable</key><string>githubCacheHandler</string>
+    <key>CFBundleIdentifier</key><string>com.artefvck.githubCache.githubCacheHandler</string>
+    <key>CFBundleName</key><string>githubCacheHandler</string>
+    <key>CFBundlePackageType</key><string>XPC!</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>11.0</string>
+    <key>NSExtension</key><dict>
+        <key>NSExtensionPointIdentifier</key><string>com.apple.Safari.web-extension</string>
+        <key>NSExtensionPrincipalClass</key><string>SafariWebExtensionHandler</string>
+    </dict>
+</dict></plist>

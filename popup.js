@@ -1,0 +1,397 @@
+const ext = typeof browser !== "undefined" ? browser : chrome;
+const TREE_CACHE_KEY = "ext_dynamic_categories";
+const CFG_KEY = "ext_repo_config";
+const CHUNK_SIZE = 10;
+
+const DEFAULT_CFG = {
+  REPO_URL: "https://github.com/gantiuser/gantirepo",
+  BLOB_BASE: "https://raw.githubusercontent.com",
+  NAME: "",
+  PROJECT: "",
+  BRANCH: ""
+};
+
+function loadConfig() {
+  try {
+    return { ...DEFAULT_CFG, ...JSON.parse(localStorage.getItem(CFG_KEY) || "{}") };
+  } catch {
+    return { ...DEFAULT_CFG };
+  }
+}
+
+function saveConfig(cfg) {
+  localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  const titleEl = document.getElementById("appTitle");
+  const badgeEl = document.getElementById("branchBadge");
+  if (titleEl) titleEl.textContent = `${cfg.NAME || "GitHub"} githubCache`;
+  if (badgeEl) badgeEl.textContent = cfg.BRANCH || "main";
+}
+
+function groupFilesByCategory(paths) {
+  const groups = {};
+  for (const path of paths) {
+    const parts = path.split("/");
+    const p0 = parts.at(0);
+    const p1 = parts.at(1);
+    const catKey =
+      parts.length === 1
+        ? "root"
+        : p0 === "src" && parts.length > 2
+        ? p0 + "/" + p1
+        : p0;
+
+    if (!groups[catKey]) {
+      groups[catKey] = [];
+    }
+    groups[catKey].push(path);
+  }
+
+  return Object.fromEntries(
+    Object.entries(groups)
+      .sort((a, b) => a.at(0).localeCompare(b.at(0)))
+      .map(([key, files]) => [
+        key,
+        {
+          label: key + " (" + files.length + ")",
+          files: files.slice().sort()
+        }
+      ])
+  );
+}
+
+
+
+function getActiveCategories() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(TREE_CACHE_KEY) || "null");
+    if (cached && Object.keys(cached).length > 0) return cached;
+  } catch {}
+  return {};
+}
+
+function copyText(text) {
+  navigator.clipboard?.writeText(text).catch(() => {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+  });
+}
+
+async function getGoogleTabs() {
+  const all = await ext.tabs.query({});
+  return all
+    .filter((t) => {
+      try {
+        const h = new URL(t.url || "").hostname;
+        return h === "google.com" || h.endsWith(".google.com") || h === "google.co.id" || h.endsWith(".google.co.id");
+      } catch {
+        return false;
+      }
+    })
+    .sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0));
+}
+
+async function syncToGoogleTab(text, autoSend = false) {
+  const tabs = await getGoogleTabs();
+  let synced = 0;
+
+  for (const t of tabs) {
+    try {
+      const res = await ext.scripting.executeScript({
+        target: { tabId: t.id },
+        func: (val, shouldSend) => {
+          const candidates = Array.from(
+            document.querySelectorAll('textarea:not([name="q"]), [contenteditable="true"][role="textbox"], [contenteditable="true"], textarea[name="q"]')
+          ).filter((el) => el.offsetParent !== null || el.getClientRects().length > 0);
+          const el = candidates.at(-1);
+          if (!el) return false;
+
+          el.focus();
+          if (el.tagName === "TEXTAREA" || el.value !== undefined) {
+            const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+            const next = el.value ? `${el.value}\n\n${val}` : val;
+            setter ? setter.call(el, next) : (el.value = next);
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+            el.dispatchEvent(new Event("change", { bubbles: true }));
+          } else {
+            document.execCommand("selectAll", false, null);
+            document.execCommand("insertText", false, val);
+            el.dispatchEvent(new InputEvent("input", { bubbles: true, data: val, inputType: "insertText" }));
+          }
+
+          if (shouldSend) {
+            setTimeout(() => {
+              const root = el.closest("form, [role='search'], div") || document;
+              const sendBtn =
+                root.querySelector('button[aria-label*="Kirim"], button[aria-label*="Send"], button[aria-label*="Submit"], button[type="submit"]') ||
+                Array.from(root.querySelectorAll("button")).filter((b) => !b.disabled && b.offsetParent !== null).at(-1);
+              if (sendBtn && !sendBtn.disabled) sendBtn.click();
+              else el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true }));
+            }, 150);
+          }
+          return true;
+        },
+        args: [text, autoSend]
+      });
+      if (res?.at(0)?.result) {
+        synced++;
+        break;
+      }
+    } catch {}
+  }
+  return synced;
+}
+async function dispatchPayload(payload, statusTitle) {
+  copyText(payload);
+  const autoSend = Boolean(document.getElementById("chkAutoSend")?.checked);
+  const s = await syncToGoogleTab(payload, autoSend);
+  const st = document.getElementById("status");
+  if (st) st.textContent = s > 0 ? `Terkirim (${s} tab): ${statusTitle}` : `Disalin ke clipboard: ${statusTitle}`;
+  const autoClose = Boolean(document.getElementById("chkAutoClose")?.checked);
+  if (s > 0 && autoClose) setTimeout(() => window.close(), 250);
+}
+
+async function sendFiles(files, title) {
+  const cfg = loadConfig();
+  const base = cfg.BLOB_BASE.replace(/\/+$/, "");
+  const isCompact = Boolean(document.getElementById("chkCompact")?.checked) && files.length > 1;
+const body = isCompact
+  ? "BASE: " + base + "\n" + files.join("\n")
+  : files.map(function (f) { return base + "/" + f; }).join("\n");
+
+  const entry = `[githubCache] ${title} (${files.length} files)\n${body}`;
+  await dispatchPayload(entry, title);
+}
+
+function renderDynamicUi(filterText = "") {
+  const cats = getActiveCategories();
+  const entries = Object.entries(cats);
+  const allFiles = entries.flatMap(([, c]) => c.files);
+  const batchGrid = document.getElementById("batchGrid");
+  const catGrid = document.getElementById("catGrid");
+  const partsSummary = document.getElementById("partsSummary");
+  const totalChunks = Math.ceil(allFiles.length / CHUNK_SIZE);
+
+  if (partsSummary) {
+    partsSummary.textContent =
+      "📦 Batch Parts (" + totalChunks + ") & Categories (" + entries.length + ")";
+  }
+
+  if (batchGrid) {
+    batchGrid.innerHTML = "";
+    if (allFiles.length === 0) {
+      batchGrid.innerHTML =
+        '<div style="grid-column:span 2;font-size:11px;color:#a1a1aa;padding:4px 0;">Klik <b>Fetch Struktur</b> di ⚙️ Konfigurasi untuk memuat Part &amp; Kategori.</div>';
+    } else {
+      for (let i = 0; i < totalChunks; i++) {
+        const slice = allFiles.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+        const btn = document.createElement("button");
+        btn.className = "primary";
+        btn.textContent = "Part " + (i + 1) + "/" + totalChunks + " (" + (i * CHUNK_SIZE + 1) + "–" + (i * CHUNK_SIZE + slice.length) + ")";
+        btn.onclick = () => sendFiles(slice, loadConfig().NAME + " Part " + (i + 1) + "/" + totalChunks);
+        batchGrid.appendChild(btn);
+      }
+    }
+  }
+
+
+  if (catGrid) {
+    catGrid.innerHTML = "";
+    entries.forEach(([key, cat]) => {
+      const btn = document.createElement("button");
+      btn.textContent = cat.label;
+      btn.title = cat.label;
+      btn.onclick = () => sendFiles(cat.files, `${key}`);
+      catGrid.appendChild(btn);
+    });
+  }
+
+  const box = document.getElementById("fileList");
+  if (!box) return;
+  box.innerHTML = "";
+
+  if (entries.length === 0) {
+    box.innerHTML = `<div style="padding:10px;font-size:11px;color:#a1a1aa;text-align:center;">Belum ada struktur proyek. Buka <b>⚙️ Konfigurasi</b> di atas lalu klik <b>Fetch Struktur Proyek</b>.</div>`;
+    return;
+  }
+
+  const q = filterText.trim().toLowerCase();
+  let shown = 0;
+  entries.forEach(([key, cat]) => {
+    const matched = q ? cat.files.filter((f) => f.toLowerCase().includes(q)) : cat.files;
+    if (matched.length === 0) return;
+
+    const header = document.createElement("div");
+    header.className = "cat-header";
+    header.textContent = q ? `${key} (${matched.length})` : cat.label;
+    box.appendChild(header);
+
+    matched.forEach((file) => {
+      const btn = document.createElement("button");
+      btn.className = "file-item";
+      btn.textContent = file;
+      btn.title = file;
+      btn.onclick = () => sendFiles([file], file);
+      box.appendChild(btn);
+      shown++;
+    });
+  });
+
+  if (shown === 0) {
+    box.innerHTML = `<div style="padding:10px;font-size:11px;color:#a1a1aa;text-align:center;">Tidak ada file cocok dengan "${filterText.trim()}"</div>`;
+  }
+}
+
+function parseOwnerRepo(repoUrl) {
+  const clean = repoUrl
+    .replace(/^https?:\/\/(www\.)?github\.com\//i, "")
+    .replace(/\.git$|\/+$/g, "");
+  const parts = clean.split("/");
+  const owner = parts.at(0);
+  const repo = parts.at(1);
+  if (owner && repo) {
+    return { owner: owner, repo: repo };
+  }
+  return null;
+}
+
+async function fetchTreeNoQuery(owner, repo, treeRef, prefix) {
+  const url =
+    "https://api.github.com/repos/" +
+    owner +
+    "/" +
+    repo +
+    "/git/trees/" +
+    encodeURIComponent(treeRef);
+
+    const res = await fetch(url, { headers: { Accept: "application/vnd.github+json" } });
+    if (!res.ok) throw new Error("HTTP " + res.status + " pada " + url);
+    const data = await res.json();
+    
+    let files = [];
+    const items = data.tree || [];
+    const SKIP_EXT = /\.(ttf|otf|woff2?|png|jpe?g|gif|ico|icns|exe|dll|so|dylib|bin|rom|pdf|zip)$/i;
+    for (const item of items) {
+      if (item.path.startsWith(".")) continue;
+      const fullPath = prefix ? prefix + "/" + item.path : item.path;
+    if (item.type === "blob") {
+      if (!SKIP_EXT.test(item.path)) {
+        files.push(fullPath);
+      }
+    } else if (item.type === "tree") {
+      const subFiles = await fetchTreeNoQuery(owner, repo, item.sha, fullPath);
+      files = files.concat(subFiles);
+    }
+  }
+  return files;
+}
+
+async function fetchProjectStructure() {
+  const cfg = loadConfig();
+  const parsed = parseOwnerRepo(cfg.REPO_URL);
+  const st = document.getElementById("status");
+  if (!parsed) {
+    if (st) st.textContent = "REPO_URL tidak valid (harus format https://github.com).";
+    return;
+  }
+
+  if (st) st.textContent = "Mengambil " + parsed.owner + "/" + parsed.repo + " (" + cfg.BRANCH + ")...";
+  try {
+    const paths = await fetchTreeNoQuery(parsed.owner, parsed.repo, cfg.BRANCH, "");
+    const dynamicCats = groupFilesByCategory(paths);
+    localStorage.setItem(TREE_CACHE_KEY, JSON.stringify(dynamicCats));
+    renderDynamicUi(document.getElementById("searchFile")?.value || "");
+    if (st) st.textContent = "Sukses memuat " + paths.length + " file.";
+  } catch (err) {
+    if (st) st.textContent = "Gagal fetch: " + err.message;
+  }
+}
+
+
+function initExtension() {
+  const cfg = loadConfig();
+  saveConfig(cfg);
+  if (Object.keys(getActiveCategories()).length === 0) {
+    document.getElementById("cfgDetails")?.setAttribute("open", "");
+  }
+  const partsDetails = document.getElementById("partsDetails");
+  if (partsDetails) {
+    if (localStorage.getItem("ext_parts_open") === "1") {
+      partsDetails.setAttribute("open", "");
+    }
+    partsDetails.addEventListener("toggle", () => {
+      localStorage.setItem("ext_parts_open", partsDetails.open ? "1" : "0");
+    });
+  }
+
+  const fields = { cfgRepoUrl: "REPO_URL", cfgBlobBase: "BLOB_BASE", cfgName: "NAME", cfgProject: "PROJECT", cfgBranch: "BRANCH" };
+  Object.entries(fields).forEach(([id, key]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.value = cfg[key] || "";
+    el.addEventListener("input", () => {
+      const next = loadConfig();
+      next[key] = el.value.trim();
+      if (key === "REPO_URL" || key === "BRANCH") {
+        const rawBase = next.REPO_URL.replace(/\/+$/, "").replace("https://github.com", "https://raw.githubusercontent.com");
+        if (rawBase && next.BRANCH) {
+          next.BLOB_BASE = `${rawBase}/refs/heads/${next.BRANCH}`;
+          const bEl = document.getElementById("cfgBlobBase");
+          if (bEl) bEl.value = next.BLOB_BASE;
+        }
+      }
+      saveConfig(next);
+    });
+  });
+
+  [
+    ["chkAutoSend", "navitune_auto_send"],
+    ["chkAutoClose", "navitune_auto_close"],
+    ["chkCompact", "navitune_compact"]
+  ].forEach(([id, storeKey]) => {
+    const chk = document.getElementById(id);
+    if (!chk) return;
+    chk.checked = localStorage.getItem(storeKey) === "1";
+    chk.addEventListener("change", () => localStorage.setItem(storeKey, chk.checked ? "1" : "0"));
+  });
+
+  document.getElementById("btnFetchRepo")?.addEventListener("click", fetchProjectStructure);
+  document.getElementById("btnResetCfg")?.addEventListener("click", () => {
+    localStorage.removeItem(CFG_KEY);
+    localStorage.removeItem(TREE_CACHE_KEY);
+
+    const fresh = loadConfig();
+    saveConfig(fresh);
+
+    Object.entries(fields).forEach(([id, key]) => {
+      const el = document.getElementById(id);
+      if (el) el.value = fresh[key] || "";
+    });
+
+    if (searchInput) searchInput.value = "";
+    renderDynamicUi("");
+
+    const st = document.getElementById("status");
+    if (st) st.textContent = "Konfigurasi & cache struktur di-reset ke default.";
+  });
+
+  document.getElementById("btnInitContext")?.addEventListener("click", () => {
+    const c = loadConfig();
+    const prompt = `REPO_URL: ${c.REPO_URL}\nBLOB_BASE: ${c.BLOB_BASE}\nNAME: ${c.NAME}\nPROJECT: ${c.PROJECT}\nBRANCH: ${c.BRANCH}\n\nKonteks Kerja:\n1. Saya memakai ekstensi browser pribadi ([githubCache]) yang menyuntikkan URL mentah dari BLOB_BASE (maksimal 10 URL per pesan agar isi file terbaca penuh).\n2. Berikan semua perbaikan kode dalam bentuk perintah patch python3 -c yang aman di root repositori.`;
+    dispatchPayload(prompt, `Init Context (${c.NAME})`);
+  });
+
+  const searchInput = document.getElementById("searchFile");
+  searchInput?.addEventListener("input", () => renderDynamicUi(searchInput.value));
+  document.getElementById("btnClearSearch")?.addEventListener("click", () => {
+    if (searchInput) { searchInput.value = ""; searchInput.focus(); }
+    renderDynamicUi("");
+  });
+
+  renderDynamicUi();
+}
+
+initExtension();

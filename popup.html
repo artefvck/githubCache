@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Universal GitHub githubCache</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; width: 350px; margin: 0; padding: 12px; background: #18181b; color: #f4f4f5; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    h3 { margin: 0; font-size: 14px; color: #38bdf8; }
+    .badge { font-size: 10px; padding: 2px 6px; border-radius: 4px; background: #27272a; color: #a1a1aa; border: 1px solid #3f3f46; font-family: ui-monospace, monospace; }
+    details { margin-bottom: 10px; background: #09090b; border: 1px solid #3f3f46; border-radius: 6px; padding: 6px 8px; }
+    summary { font-size: 12px; font-weight: 600; color: #38bdf8; cursor: pointer; user-select: none; }
+    .cfg-body { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+    .cfg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    label.field { font-size: 11px; color: #a1a1aa; display: block; }
+    input[type="text"] { width: 100%; margin-top: 2px; padding: 5px 6px; background: #18181b; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 4px; font-size: 11px; font-family: ui-monospace, monospace; outline: none; }
+    input[type="text"]:focus { border-color: #38bdf8; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+    button { background: #27272a; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 6px; padding: 6px 8px; font-size: 11.5px; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    button:hover { background: #3f3f46; border-color: #38bdf8; }
+    button.primary { background: #0284c7; border-color: #0369a1; font-weight: 600; text-align: center; }
+    button.primary:hover { background: #0369a1; }
+    button.context-btn { background: #065f46; border-color: #059669; color: #ecfdf5; font-weight: 600; text-align: center; width: 100%; margin-bottom: 6px; }
+    button.context-btn:hover { background: #047857; border-color: #34d399; }
+    .search-wrap { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
+    .search-wrap input { margin-top: 0; background: #09090b; padding: 6px 8px; font-size: 12px; }
+    .scroll-box { margin-top: 6px; max-height: 185px; overflow-y: auto; border: 1px solid #3f3f46; border-radius: 6px; background: #09090b; padding: 6px; }
+    .cat-header { font-size: 11px; font-weight: 700; color: #38bdf8; padding: 4px 4px 2px; margin-top: 4px; border-bottom: 1px solid #27272a; position: sticky; top: -6px; background: #09090b; }
+    .cat-header:first-child { margin-top: 0; }
+    .file-item { display: block; width: 100%; border: none; background: transparent; color: #d4d4d8; padding: 4px 6px; font-size: 11px; font-family: ui-monospace, monospace; border-radius: 4px; }
+    .file-item:hover { background: #27272a; color: #ffffff; }
+    .options { margin-top: 8px; padding-top: 8px; border-top: 1px solid #27272a; display: flex; flex-direction: column; gap: 5px; }
+    .opt-row { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #e4e4e7; cursor: pointer; user-select: none; }
+    .opt-row input[type="checkbox"] { accent-color: #0284c7; width: 14px; height: 14px; cursor: pointer; margin: 0; }
+    #status { margin-top: 8px; font-size: 11px; color: #38bdf8; min-height: 15px; word-break: break-word; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h3 id="appTitle">Universal githubCache</h3>
+    <span id="branchBadge" class="badge">upstream</span>
+  </div>
+
+  <details id="cfgDetails">
+    <summary>⚙️ Konfigurasi Project &amp; Repo</summary>
+    <div class="cfg-body">
+      <label class="field">REPO_URL:<input id="cfgRepoUrl" type="text" /></label>
+      <label class="field">BLOB_BASE:<input id="cfgBlobBase" type="text" /></label>
+      <div class="cfg-row">
+        <label class="field">NAME:<input id="cfgName" type="text" /></label>
+        <label class="field">BRANCH:<input id="cfgBranch" type="text" /></label>
+      </div>
+      <label class="field">PROJECT:<input id="cfgProject" type="text" /></label>
+      <div class="cfg-row">
+        <button id="btnFetchRepo" type="button" class="primary">🔄 Fetch Struktur</button>
+        <button id="btnResetCfg" type="button" style="text-align: center; border-color: #991b1b; color: #fca5a5;">↺ Reset Default</button>
+        <button id="btnInitContext" type="button" class="primary">Tanya AI</button>
+      </div>
+    </div>
+  </details>
+
+  <details id="partsDetails">
+    <summary id="partsSummary">📦 Batch Parts &amp; Categories</summary>
+    <div id="partsContainer" style="margin-top: 8px;">
+      <div id="batchGrid" class="grid"></div>
+      <div id="catGrid" class="grid" style="margin-bottom: 0;"></div>
+    </div>
+  </details>
+
+  <div class="search-wrap">
+    <input id="searchFile" type="text" placeholder="Cari file di repositori..." />
+    <button id="btnClearSearch" type="button" style="flex:0 0 auto; padding:6px 8px;">✕</button>
+  </div>
+
+  <div id="fileList" class="scroll-box"></div>
+
+  <div class="options">
+    <label class="opt-row"><input type="checkbox" id="chkAutoSend" /><span>Auto-Send (langsung kirim pesan)</span></label>
+    <label class="opt-row"><input type="checkbox" id="chkAutoClose" /><span>Auto-Close (tutup popup setelah klik)</span></label>
+    <label class="opt-row"><input type="checkbox" id="chkCompact" /><span>Compact (hemat karakter untuk batch &gt; 1 file)</span></label>
+  </div>
+
+  <div id="status">Siap.</div>
+  <script src="popup.js"></script>
+</body>
+</html>

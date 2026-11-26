@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
+<plist version="1.0"><dict>
+    <key>CFBundleExecutable</key><string>githubCache</string>
+    <key>CFBundleIdentifier</key><string>com.artefvck.githubCache</string>
+    <key>CFBundleName</key><string>githubCache</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>11.0</string>
+</dict></plist>

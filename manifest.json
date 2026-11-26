@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Universal GitHub githubCache Bundler",
+  "version": "2.0",
+  "description": "Fetch struktur repositori GitHub apa pun dan kirimkan URL raw ke Google AI dengan 1 klik.",
+  "permissions": [
+    "tabs",
+    "scripting",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "https://google.com/*",
+    "https://github.com/*",
+    "https://raw.githubusercontent.com/*",
+    "https://api.github.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "GitHub githubCache Bundler"
+  }
+}
