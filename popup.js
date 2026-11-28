@@ -3,12 +3,23 @@ const TREE_CACHE_KEY = "ext_dynamic_categories";
 const CFG_KEY = "ext_repo_config";
 const CHUNK_SIZE = 10;
 
+const DEFAULT_CONTEXT_TPL = `REPO_URL: {REPO_URL}
+BLOB_BASE: {BLOB_BASE}
+NAME: {NAME}
+PROJECT: {PROJECT}
+BRANCH: {BRANCH}
+
+Konteks Kerja:
+1. Saya memakai ekstensi browser pribadi ([githubCache]) yang menyuntikkan URL mentah dari BLOB_BASE (maksimal 10 URL per pesan agar isi file terbaca penuh).
+2. Berikan semua perbaikan kode dalam bentuk perintah patch python3 -c yang aman di root repositori.`;
+
 const DEFAULT_CFG = {
-  REPO_URL: "https://github.com/gantiuser/gantirepo",
+  REPO_URL: "https://github.com",
   BLOB_BASE: "https://raw.githubusercontent.com",
   NAME: "",
   PROJECT: "",
-  BRANCH: ""
+  BRANCH: "",
+  CONTEXT_TPL: DEFAULT_CONTEXT_TPL
 };
 
 function loadConfig() {
@@ -484,14 +495,14 @@ function initExtension() {
     });
   }
 
-  const fields = { cfgRepoUrl: "REPO_URL", cfgBlobBase: "BLOB_BASE", cfgName: "NAME", cfgProject: "PROJECT", cfgBranch: "BRANCH" };
+  const fields = { cfgRepoUrl: "REPO_URL", cfgBlobBase: "BLOB_BASE", cfgName: "NAME", cfgProject: "PROJECT", cfgBranch: "BRANCH", cfgContextTpl: "CONTEXT_TPL" };
   Object.entries(fields).forEach(([id, key]) => {
     const el = document.getElementById(id);
     if (!el) return;
     el.value = cfg[key] || "";
     el.addEventListener("input", () => {
       const next = loadConfig();
-      next[key] = el.value.trim();
+      next[key] = key === "CONTEXT_TPL" ? el.value : el.value.trim();
       if (key === "REPO_URL" || key === "BRANCH") {
         const rawBase = next.REPO_URL.replace(/\/+$/, "").replace("https://github.com", "https://raw.githubusercontent.com");
         if (rawBase && next.BRANCH) {
@@ -537,8 +548,14 @@ function initExtension() {
 
   document.getElementById("btnInitContext")?.addEventListener("click", () => {
     const c = loadConfig();
-    const prompt = `REPO_URL: ${c.REPO_URL}\nBLOB_BASE: ${c.BLOB_BASE}\nNAME: ${c.NAME}\nPROJECT: ${c.PROJECT}\nBRANCH: ${c.BRANCH}\n\nKonteks Kerja:\n1. Saya memakai ekstensi browser pribadi ([githubCache]) yang menyuntikkan URL mentah dari BLOB_BASE (maksimal 10 URL per pesan agar isi file terbaca penuh).\n2. Berikan semua perbaikan kode dalam bentuk perintah patch python3 -c yang aman di root repositori.`;
-    dispatchPayload(prompt, `Init Context (${c.NAME})`);
+    const tpl = (c.CONTEXT_TPL || "").trim() || DEFAULT_CONTEXT_TPL;
+    const prompt = tpl
+      .replace(/\{REPO_URL\}/g, c.REPO_URL || "")
+      .replace(/\{BLOB_BASE\}/g, c.BLOB_BASE || "")
+      .replace(/\{NAME\}/g, c.NAME || "")
+      .replace(/\{PROJECT\}/g, c.PROJECT || "")
+      .replace(/\{BRANCH\}/g, c.BRANCH || "");
+    dispatchPayload(prompt, `Init Context (${c.NAME || "Repo"})`);
   });
 
   const searchInput = document.getElementById("searchFile");

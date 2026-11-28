@@ -14,8 +14,9 @@
     .cfg-body { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
     .cfg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     label.field { font-size: 11px; color: #a1a1aa; display: block; }
-    input[type="text"] { width: 100%; margin-top: 2px; padding: 5px 6px; background: #18181b; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 4px; font-size: 11px; font-family: ui-monospace, monospace; outline: none; }
-    input[type="text"]:focus { border-color: #38bdf8; }
+    input[type="text"], textarea { width: 100%; margin-top: 2px; padding: 5px 6px; background: #18181b; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 4px; font-size: 11px; font-family: ui-monospace, monospace; outline: none; }
+    input[type="text"]:focus, textarea:focus { border-color: #38bdf8; }
+    textarea { resize: vertical; min-height: 78px; line-height: 1.35; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
     button { background: #27272a; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 6px; padding: 6px 8px; font-size: 11.5px; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     button:hover { background: #3f3f46; border-color: #38bdf8; }
@@ -52,10 +53,13 @@
         <label class="field">BRANCH:<input id="cfgBranch" type="text" /></label>
       </div>
       <label class="field">PROJECT:<input id="cfgProject" type="text" /></label>
+      <label class="field">KONTEKS KERJA (variabel: {REPO_URL}, {BLOB_BASE}, {NAME}, {PROJECT}, {BRANCH}):
+        <textarea id="cfgContextTpl" rows="5"></textarea>
+      </label>
       <div class="cfg-row">
         <button id="btnFetchRepo" type="button" class="primary">🔄 Fetch Struktur</button>
         <button id="btnResetCfg" type="button" style="text-align: center; border-color: #991b1b; color: #fca5a5;">↺ Reset Default</button>
-        <button id="btnInitContext" type="button" class="primary">Tanya AI</button>
+        <button id="btnInitContext" type="button" class="context-btn" style="grid-column: span 2; margin-bottom: 0;">💬 Kirim Konteks (Tanya AI)</button>
       </div>
     </div>
   </details>
