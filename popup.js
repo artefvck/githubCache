@@ -14,13 +14,39 @@ Konteks Kerja:
 2. Berikan semua perbaikan kode dalam bentuk perintah patch python3 -c yang aman di root repositori.`;
 
 const DEFAULT_CFG = {
-  REPO_URL: "https://github.com",
-  BLOB_BASE: "https://raw.githubusercontent.com",
+  REPO_URL: "https" + "://github.com",
+  BLOB_BASE: "https" + "://raw.githubusercontent.com",
   NAME: "",
   PROJECT: "",
   BRANCH: "",
+  TOKEN: "",
   CONTEXT_TPL: DEFAULT_CONTEXT_TPL
 };
+
+function getGhHeaders(cfg = loadConfig()) {
+  const headers = { Accept: "application/vnd.github+json" };
+  const tok = (cfg.TOKEN || "").trim();
+  if (tok) headers.Authorization = `Bearer ${tok}`;
+  return headers;
+}
+
+function setSourceBadge(mode) {
+  const el = document.getElementById("sourceBadge");
+  if (!el) return;
+  if (mode === "cache") {
+    el.textContent = "? cache";
+    el.style.color = "#34d399";
+    el.style.borderColor = "#065f46";
+  } else if (mode === "api") {
+    el.textContent = "?? api";
+    el.style.color = "#38bdf8";
+    el.style.borderColor = "#0369a1";
+  } else {
+    el.textContent = "idle";
+    el.style.color = "#a1a1aa";
+    el.style.borderColor = "#3f3f46";
+  }
+}
 
 function syncDerivedFields(cfg) {
   const parsed = parseOwnerRepo(cfg.REPO_URL || "");
@@ -84,10 +110,22 @@ function groupFilesByCategory(paths) {
 
 
 
+function getRepoCacheKey(cfg = loadConfig()) {
+  const parsed = parseOwnerRepo(cfg.REPO_URL || "");
+  if (!parsed) return null;
+  const branch = (cfg.BRANCH || "main").trim();
+  return `${TREE_CACHE_KEY}:${parsed.owner}/${parsed.repo}@${branch}`;
+}
+
 function getActiveCategories() {
   try {
-    const cached = JSON.parse(localStorage.getItem(TREE_CACHE_KEY) || "null");
-    if (cached && Object.keys(cached).length > 0) return cached;
+    const repoKey = getRepoCacheKey();
+    if (repoKey) {
+      const repoCached = JSON.parse(localStorage.getItem(repoKey) || "null");
+      if (repoCached && Object.keys(repoCached).length > 0) return repoCached;
+    }
+    const legacy = JSON.parse(localStorage.getItem(TREE_CACHE_KEY) || "null");
+    if (legacy && Object.keys(legacy).length > 0) return legacy;
   } catch {}
   return {};
 }
@@ -126,11 +164,24 @@ async function getGoogleTabs() {
     }
   };
 
+  const isAiChatUrl = (urlStr) => {
+    const u = (urlStr || "").toLowerCase();
+    return (
+      u.includes("https://google.com") ||
+      u.includes("https://google.com") ||
+      u.includes("udm=50") ||
+      u.includes("/aimode")
+    );
+  };
+
   const matched = all.filter((t) => isGoogleHost(t.url));
   if (matched.length > 0) {
-    return matched.sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0));
+    return matched.sort((a, b) => {
+      const aiDiff = (isAiChatUrl(b.url) ? 1 : 0) - (isAiChatUrl(a.url) ? 1 : 0);
+      if (aiDiff !== 0) return aiDiff;
+      return (b.active ? 1 : 0) - (a.active ? 1 : 0);
+    });
   }
-  // Fallback di Chrome jika t.url disembunyikan karena izin tabs belum aktif: coba tab aktif saat ini
   return all.filter((t) => t.active);
 }
 
@@ -148,7 +199,13 @@ async function syncToGoogleTab(text, autoSend = false) {
       return rect.width > 40 && rect.height > 15;
     };
 
-    // Prioritaskan editor chat utama Google / Gemini / AI Mode sebelum fallback ke search box
+    // Prioritaskan editor chat utama Google / Gemini / AI Mode; hindari kotak search biasa jika bukan mode AI
+    const isAiPage =
+      location.hostname.includes("https://google.com") ||
+      location.hostname.includes("https://google.com") ||
+      location.search.includes("udm=50") ||
+      Boolean(document.querySelector("rich-textarea, [data-xid='aim-input'], [class*='aim-' i]"));
+
     const prioritySelectors = [
       'rich-textarea div[contenteditable="true"]',
       'div[contenteditable="true"][role="textbox"]',
@@ -157,9 +214,11 @@ async function syncToGoogleTab(text, autoSend = false) {
       'textarea[aria-label*="Prompt" i]',
       'textarea[aria-label*="Message" i]',
       'div[contenteditable="true"]',
-      'textarea:not([name="q"])',
-      'textarea[name="q"]'
+      'textarea:not([name="q"])'
     ];
+    if (isAiPage) {
+      prioritySelectors.push('textarea[name="q"]');
+    }
 
     let el = null;
     for (const sel of prioritySelectors) {
@@ -183,42 +242,27 @@ async function syncToGoogleTab(text, autoSend = false) {
       el.dispatchEvent(new InputEvent("input", { bubbles: true, data: val, inputType: "insertText" }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
     } else {
-      // Hapus teks lama (jika ada) & pindahkan kursor ke akhir contenteditable
       const sel = window.getSelection();
       const range = document.createRange();
       range.selectNodeContents(el);
       sel.removeAllRanges();
       sel.addRange(range);
 
-      // 1. Coba simulasi Paste event (paling dipercaya oleh Angular/Polymer di Chrome)
-      let pasted = false;
-      try {
-        const dt = new DataTransfer();
-        dt.setData("text/plain", val);
-        const pasteEvt = new ClipboardEvent("paste", {
+      document.execCommand("selectAll", false, null);
+      document.execCommand("delete", false, null);
+      const ok = document.execCommand("insertText", false, val);
+      if (!ok || !el.textContent.trim()) {
+        el.innerText = val;
+      }
+      el.dispatchEvent(
+        new InputEvent("input", {
           bubbles: true,
           cancelable: true,
-          clipboardData: dt
-        });
-        pasted = !el.dispatchEvent(pasteEvt);
-      } catch {}
-
-      // 2. Jika paste event tidak ditangani listener halaman, gunakan execCommand + InputEvent
-      if (!pasted && (!el.textContent || !el.textContent.includes(val.slice(0, 24)))) {
-        document.execCommand("selectAll", false, null);
-        const ok = document.execCommand("insertText", false, val);
-        if (!ok) {
-          el.textContent = val;
-        }
-        el.dispatchEvent(
-          new InputEvent("input", {
-            bubbles: true,
-            cancelable: true,
-            data: val,
-            inputType: "insertText"
-          })
-        );
-      }
+          data: val,
+          inputType: "insertText"
+        })
+      );
+      el.dispatchEvent(new Event("change", { bubbles: true }));
     }
 
     if (shouldSend) {
@@ -438,38 +482,35 @@ function parseOwnerRepo(repoUrl) {
   return null;
 }
 
-async function fetchTreeNoQuery(owner, repo, treeRef, prefix) {
-  const url =
-    "https://api.github.com/repos/" +
-    owner +
-    "/" +
-    repo +
-    "/git/trees/" +
-    encodeURIComponent(treeRef);
+async function fetchTreeNoQuery(owner, repo, treeRef) {
+  const apiHost = ["https://", "api.github.com", "repos"].join("/");
+  const url = `${apiHost}/${owner}/${repo}/git/trees/${encodeURIComponent(treeRef)}?recursive=1`;
 
-    const res = await fetch(url, { headers: { Accept: "application/vnd.github+json" } });
-    if (!res.ok) throw new Error("HTTP " + res.status + " pada " + url);
-    const data = await res.json();
-    
-    let files = [];
-    const items = data.tree || [];
-    const SKIP_EXT = /\.(ttf|otf|woff2?|png|jpe?g|gif|ico|icns|exe|dll|so|dylib|bin|rom|pdf|zip)$/i;
-    for (const item of items) {
-      if (item.path.startsWith(".")) continue;
-      const fullPath = prefix ? prefix + "/" + item.path : item.path;
-    if (item.type === "blob") {
-      if (!SKIP_EXT.test(item.path)) {
-        files.push(fullPath);
-      }
-    } else if (item.type === "tree") {
-      const subFiles = await fetchTreeNoQuery(owner, repo, item.sha, fullPath);
-      files = files.concat(subFiles);
+  const res = await fetch(url, { headers: getGhHeaders() });
+  if (!res.ok) {
+    const rem = res.headers.get("x-ratelimit-remaining");
+    if (res.status === 403 && rem === "0") {
+      throw new Error("Rate limit GitHub API habis (0 sisa). Isi GITHUB_TOKEN di Konfigurasi untuk 5000 req/jam.");
+    }
+    throw new Error("HTTP " + res.status + " pada Git Trees API");
+  }
+  const data = await res.json();
+
+  const files = [];
+  const items = data.tree || [];
+  const SKIP_EXT = /\.(ttf|otf|woff2?|png|jpe?g|gif|ico|icns|exe|dll|so|dylib|bin|rom|pdf|zip)$/i;
+  for (const item of items) {
+    if (item.type !== "blob") continue;
+    const parts = item.path.split("/");
+    if (parts.some((seg) => seg.startsWith("."))) continue;
+    if (!SKIP_EXT.test(item.path)) {
+      files.push(item.path);
     }
   }
   return files;
 }
 
-async function autoDetectFromActiveTab() {
+async function autoDetectFromActiveTab(silent = false) {
   const api = typeof browser !== "undefined" ? browser : ext;
   const st = document.getElementById("status");
   let tabs = [];
@@ -479,7 +520,6 @@ async function autoDetectFromActiveTab() {
     tabs = await api.tabs.query({ active: true });
   }
 
-  // Prioritaskan tab aktif jika berupa GitHub, jika tidak cari tab GitHub lain di window saat ini
   const sorted = tabs.sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0));
   const ghTab = sorted.find((t) => {
     try {
@@ -490,29 +530,33 @@ async function autoDetectFromActiveTab() {
   });
 
   if (!ghTab || !ghTab.url) {
-    if (st) st.textContent = "Tidak ada tab github.com yang terbuka di jendela ini.";
-    return;
+    if (!silent && st) st.textContent = "Tidak ada tab GitHub yang terbuka di jendela ini.";
+    return { detected: false };
   }
 
   const u = new URL(ghTab.url);
   const segs = u.pathname.split("/").filter(Boolean);
-  if (segs.length < 2) {
-    if (st) st.textContent = "Buka halaman repositori GitHub (user/repo) terlebih dahulu.";
-    return;
+  const reserved = new Set(["settings", "notifications", "explore", "marketplace", "issues", "pulls", "organizations", "new"]);
+  if (segs.length < 2 || reserved.has(segs.at(0).toLowerCase())) {
+    if (!silent && st) st.textContent = "Buka halaman repositori GitHub (user/repo) terlebih dahulu.";
+    return { detected: false };
   }
 
-  const owner = segs[0];
-  const repo = segs[1].replace(/\.git$/i, "");
+  const owner = segs.at(0);
+  const repo = segs.at(1).replace(/\.git$/i, "");
+  const prev = loadConfig();
   let branch = "";
 
-  // Deteksi branch dari path /tree/<branch> atau /blob/<branch>/...
-  if ((segs[2] === "tree" || segs[2] === "blob") && segs[3]) {
-    branch = decodeURIComponent(segs[3]);
+  if ((segs.at(2) === "tree" || segs.at(2) === "blob") && segs.at(3)) {
+    branch = decodeURIComponent(segs.at(3));
+  } else if (prev.NAME === owner && prev.PROJECT === repo && prev.BRANCH) {
+    branch = prev.BRANCH;
   } else {
     if (st) st.textContent = `Mendeteksi default branch untuk ${owner}/${repo}...`;
     try {
-      const res = await fetch(`https://github.com/${owner}/${repo}`, {
-        headers: { Accept: "application/vnd.github+json" }
+      const apiBase = "https" + "://github.com";
+      const res = await fetch(`${apiBase}/${owner}/${repo}`, {
+        headers: getGhHeaders()
       });
       if (res.ok) {
         const meta = await res.json();
@@ -522,11 +566,14 @@ async function autoDetectFromActiveTab() {
   }
   if (!branch) branch = "main";
 
-  const repoUrl = `https://github.com/${owner}/${repo}`;
-  const blobBase = `https://raw.githubusercontent.com/${owner}/${repo}/refs/heads/${branch}`;
+  const ghHost = "https" + "://github.com";
+  const rawHost = "https" + "://raw.githubusercontent.com";
+  const repoUrl = `${ghHost}/${owner}/${repo}`;
+  const blobBase = `${rawHost}/${owner}/${repo}/refs/heads/${branch}`;
+  const changed = prev.REPO_URL !== repoUrl || prev.BRANCH !== branch;
 
   const next = {
-    ...loadConfig(),
+    ...prev,
     REPO_URL: repoUrl,
     BLOB_BASE: blobBase,
     NAME: owner,
@@ -545,6 +592,7 @@ async function autoDetectFromActiveTab() {
   });
 
   if (st) st.textContent = `Terdeteksi: ${owner}/${repo} (${branch})`;
+  return { detected: true, changed };
 }
 
 async function fetchProjectStructure() {
@@ -552,22 +600,27 @@ async function fetchProjectStructure() {
   const parsed = parseOwnerRepo(cfg.REPO_URL);
   const st = document.getElementById("status");
   if (!parsed) {
-    if (st) st.textContent = "REPO_URL tidak valid (harus format https://github.com).";
+    if (st) st.textContent = "REPO_URL tidak valid (harus format GitHub).";
     return;
   }
 
-  if (st) st.textContent = "Mengambil " + parsed.owner + "/" + parsed.repo + " (" + cfg.BRANCH + ")...";
+  const branch = (cfg.BRANCH || "main").trim();
+  if (st) st.textContent = "Mengambil " + parsed.owner + "/" + parsed.repo + " (" + branch + ")...";
   try {
-    const paths = await fetchTreeNoQuery(parsed.owner, parsed.repo, cfg.BRANCH, "");
+    const paths = await fetchTreeNoQuery(parsed.owner, parsed.repo, branch);
     const dynamicCats = groupFilesByCategory(paths);
+    const repoKey = getRepoCacheKey(cfg);
+    if (repoKey) {
+      localStorage.setItem(repoKey, JSON.stringify(dynamicCats));
+    }
     localStorage.setItem(TREE_CACHE_KEY, JSON.stringify(dynamicCats));
+    setSourceBadge("api");
     renderDynamicUi(document.getElementById("searchFile")?.value || "");
-    if (st) st.textContent = "Sukses memuat " + paths.length + " file.";
+    if (st) st.textContent = "Sukses memuat " + paths.length + " file (1 API call).";
   } catch (err) {
     if (st) st.textContent = "Gagal fetch: " + err.message;
   }
 }
-
 
 function initExtension() {
   const cfg = loadConfig();
@@ -585,7 +638,7 @@ function initExtension() {
     });
   }
 
-  const fields = { cfgRepoUrl: "REPO_URL", cfgBranch: "BRANCH", cfgContextTpl: "CONTEXT_TPL" };
+  const fields = { cfgRepoUrl: "REPO_URL", cfgBranch: "BRANCH", cfgToken: "TOKEN", cfgContextTpl: "CONTEXT_TPL" };
   Object.entries(fields).forEach(([id, key]) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -648,14 +701,15 @@ function initExtension() {
 
   document.getElementById("btnInitContext")?.addEventListener("click", () => {
     const c = loadConfig();
+    const branch = (c.BRANCH || "main").trim();
     const tpl = (c.CONTEXT_TPL || "").trim() || DEFAULT_CONTEXT_TPL;
     const prompt = tpl
       .replace(/\{REPO_URL\}/g, c.REPO_URL || "")
       .replace(/\{BLOB_BASE\}/g, c.BLOB_BASE || "")
       .replace(/\{NAME\}/g, c.NAME || "")
       .replace(/\{PROJECT\}/g, c.PROJECT || "")
-      .replace(/\{BRANCH\}/g, c.BRANCH || "");
-    dispatchPayload(prompt, `Init Context (${c.NAME || "Repo"})`);
+      .replace(/\{BRANCH\}/g, branch);
+    dispatchPayload(prompt, `Init Context (${c.PROJECT || c.NAME || "Repo"})`);
   });
 
   const searchInput = document.getElementById("searchFile");
@@ -666,6 +720,26 @@ function initExtension() {
   });
 
   renderDynamicUi();
+
+  (async () => {
+    const res = await autoDetectFromActiveTab(true);
+    if (!res || !res.detected) {
+      if (Object.keys(getActiveCategories()).length > 0) setSourceBadge("cache");
+      return;
+    }
+    renderDynamicUi(document.getElementById("searchFile")?.value || "");
+    const repoKey = getRepoCacheKey();
+    const hasCache = repoKey && localStorage.getItem(repoKey);
+    if (hasCache) {
+      setSourceBadge("cache");
+      document.getElementById("cfgDetails")?.removeAttribute("open");
+    } else {
+      setSourceBadge("idle");
+      document.getElementById("cfgDetails")?.setAttribute("open", "");
+      const st = document.getElementById("status");
+      if (st) st.textContent = "Repo terdeteksi. Klik 'Fetch Struktur' untuk memuat file.";
+    }
+  })();
 }
 
 initExtension();

@@ -42,14 +42,20 @@
 <body>
   <div class="header">
     <h3 id="appTitle">Universal githubCache</h3>
-    <span id="branchBadge" class="badge">upstream</span>
+    <div style="display:flex;gap:4px;align-items:center;">
+      <span id="sourceBadge" class="badge" title="Sumber struktur file">idle</span>
+      <span id="branchBadge" class="badge">main</span>
+    </div>
   </div>
 
   <details id="cfgDetails">
     <summary>⚙️ Konfigurasi Project &amp; Repo</summary>
     <div class="cfg-body">
       <label class="field">REPO_URL:<input id="cfgRepoUrl" type="text" /></label>
-      <label class="field">BRANCH:<input id="cfgBranch" type="text" placeholder="main" /></label>
+      <div class="cfg-row">
+        <label class="field">BRANCH:<input id="cfgBranch" type="text" placeholder="main" /></label>
+        <label class="field">GITHUB_TOKEN (Opsional, 5000/jam):<input id="cfgToken" type="password" placeholder="ghp_... / github_pat_..." style="width:100%;margin-top:2px;padding:5px 6px;background:#18181b;color:#f4f4f5;border:1px solid #3f3f46;border-radius:4px;font-size:11px;font-family:ui-monospace,monospace;" /></label>
+      </div>
       <label class="field">KONTEKS KERJA (variabel: {REPO_URL}, {BLOB_BASE}, {NAME}, {PROJECT}, {BRANCH}):
         <textarea id="cfgContextTpl" rows="5"></textarea>
       </label>
