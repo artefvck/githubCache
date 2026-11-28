@@ -457,6 +457,87 @@ async function fetchTreeNoQuery(owner, repo, treeRef, prefix) {
   return files;
 }
 
+async function autoDetectFromActiveTab() {
+  const api = typeof browser !== "undefined" ? browser : ext;
+  const st = document.getElementById("status");
+  let tabs = [];
+  try {
+    tabs = await api.tabs.query({ currentWindow: true });
+  } catch {
+    tabs = await api.tabs.query({ active: true });
+  }
+
+  // Prioritaskan tab aktif jika berupa GitHub, jika tidak cari tab GitHub lain di window saat ini
+  const sorted = tabs.sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0));
+  const ghTab = sorted.find((t) => {
+    try {
+      return new URL(t.url || "").hostname === "github.com";
+    } catch {
+      return false;
+    }
+  });
+
+  if (!ghTab || !ghTab.url) {
+    if (st) st.textContent = "Tidak ada tab github.com yang terbuka di jendela ini.";
+    return;
+  }
+
+  const u = new URL(ghTab.url);
+  const segs = u.pathname.split("/").filter(Boolean);
+  if (segs.length < 2) {
+    if (st) st.textContent = "Buka halaman repositori GitHub (user/repo) terlebih dahulu.";
+    return;
+  }
+
+  const owner = segs[0];
+  const repo = segs[1].replace(/\.git$/i, "");
+  let branch = "";
+
+  // Deteksi branch dari path /tree/<branch> atau /blob/<branch>/...
+  if ((segs[2] === "tree" || segs[2] === "blob") && segs[3]) {
+    branch = decodeURIComponent(segs[3]);
+  } else {
+    if (st) st.textContent = `Mendeteksi default branch untuk ${owner}/${repo}...`;
+    try {
+      const res = await fetch(`https://github.com/${owner}/${repo}`, {
+        headers: { Accept: "application/vnd.github+json" }
+      });
+      if (res.ok) {
+        const meta = await res.json();
+        branch = meta.default_branch || "main";
+      }
+    } catch {}
+  }
+  if (!branch) branch = "main";
+
+  const repoUrl = `https://github.com/${owner}/${repo}`;
+  const blobBase = `https://raw.githubusercontent.com/${owner}/${repo}/refs/heads/${branch}`;
+
+  const next = {
+    ...loadConfig(),
+    REPO_URL: repoUrl,
+    BLOB_BASE: blobBase,
+    NAME: owner,
+    PROJECT: repo,
+    BRANCH: branch
+  };
+  saveConfig(next);
+
+  const map = {
+    cfgRepoUrl: next.REPO_URL,
+    cfgBlobBase: next.BLOB_BASE,
+    cfgName: next.NAME,
+    cfgProject: next.PROJECT,
+    cfgBranch: next.BRANCH
+  };
+  Object.entries(map).forEach(([id, val]) => {
+    const el = document.getElementById(id);
+    if (el) el.value = val;
+  });
+
+  if (st) st.textContent = `Terdeteksi: ${owner}/${repo} (${branch})`;
+}
+
 async function fetchProjectStructure() {
   const cfg = loadConfig();
   const parsed = parseOwnerRepo(cfg.REPO_URL);
@@ -526,6 +607,7 @@ function initExtension() {
     chk.addEventListener("change", () => localStorage.setItem(storeKey, chk.checked ? "1" : "0"));
   });
 
+  document.getElementById("btnAutoDetect")?.addEventListener("click", autoDetectFromActiveTab);
   document.getElementById("btnFetchRepo")?.addEventListener("click", fetchProjectStructure);
   document.getElementById("btnResetCfg")?.addEventListener("click", () => {
     localStorage.removeItem(CFG_KEY);
