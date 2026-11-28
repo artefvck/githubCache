@@ -14,8 +14,10 @@
     .cfg-body { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
     .cfg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     label.field { font-size: 11px; color: #a1a1aa; display: block; }
-    input[type="text"], textarea { width: 100%; margin-top: 2px; padding: 5px 6px; background: #18181b; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 4px; font-size: 11px; font-family: ui-monospace, monospace; outline: none; }
-    input[type="text"]:focus, textarea:focus { border-color: #38bdf8; }
+    input[type="text"], select, textarea { width: 100%; margin-top: 2px; padding: 5px 6px; background: #18181b; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 4px; font-size: 11px; font-family: ui-monospace, monospace; outline: none; }
+    input[type="text"]:focus, select:focus, textarea:focus { border-color: #38bdf8; }
+    .branch-wrap { display: flex; gap: 4px; align-items: center; margin-top: 2px; }
+    .branch-wrap select, .branch-wrap input { margin-top: 0; }
     textarea { resize: vertical; min-height: 78px; line-height: 1.35; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
     button { background: #27272a; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 6px; padding: 6px 8px; font-size: 11.5px; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -47,12 +49,7 @@
     <summary>⚙️ Konfigurasi Project &amp; Repo</summary>
     <div class="cfg-body">
       <label class="field">REPO_URL:<input id="cfgRepoUrl" type="text" /></label>
-      <label class="field">BLOB_BASE:<input id="cfgBlobBase" type="text" /></label>
-      <div class="cfg-row">
-        <label class="field">NAME:<input id="cfgName" type="text" /></label>
-        <label class="field">BRANCH:<input id="cfgBranch" type="text" /></label>
-      </div>
-      <label class="field">PROJECT:<input id="cfgProject" type="text" /></label>
+      <label class="field">BRANCH:<input id="cfgBranch" type="text" placeholder="main" /></label>
       <label class="field">KONTEKS KERJA (variabel: {REPO_URL}, {BLOB_BASE}, {NAME}, {PROJECT}, {BRANCH}):
         <textarea id="cfgContextTpl" rows="5"></textarea>
       </label>

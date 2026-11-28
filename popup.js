@@ -22,19 +22,31 @@ const DEFAULT_CFG = {
   CONTEXT_TPL: DEFAULT_CONTEXT_TPL
 };
 
-function loadConfig() {
-  try {
-    return { ...DEFAULT_CFG, ...JSON.parse(localStorage.getItem(CFG_KEY) || "{}") };
-  } catch {
-    return { ...DEFAULT_CFG };
+function syncDerivedFields(cfg) {
+  const parsed = parseOwnerRepo(cfg.REPO_URL || "");
+  if (parsed) {
+    cfg.NAME = parsed.owner;
+    cfg.PROJECT = parsed.repo;
+    const branch = (cfg.BRANCH || "main").trim();
+    cfg.BLOB_BASE = "https" + "://raw.githubusercontent.com" + "/" + parsed.owner + "/" + parsed.repo + "/refs/heads/" + branch;
   }
+  return cfg;
+}
+
+function loadConfig() {
+  let merged = { ...DEFAULT_CFG };
+  try {
+    merged = { ...DEFAULT_CFG, ...JSON.parse(localStorage.getItem(CFG_KEY) || "{}") };
+  } catch {}
+  return syncDerivedFields(merged);
 }
 
 function saveConfig(cfg) {
+  syncDerivedFields(cfg);
   localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
   const titleEl = document.getElementById("appTitle");
   const badgeEl = document.getElementById("branchBadge");
-  if (titleEl) titleEl.textContent = `${cfg.NAME || "GitHub"} githubCache`;
+  if (titleEl) titleEl.textContent = `${cfg.PROJECT || cfg.NAME || "GitHub"} githubCache`;
   if (badgeEl) badgeEl.textContent = cfg.BRANCH || "main";
 }
 
@@ -525,9 +537,6 @@ async function autoDetectFromActiveTab() {
 
   const map = {
     cfgRepoUrl: next.REPO_URL,
-    cfgBlobBase: next.BLOB_BASE,
-    cfgName: next.NAME,
-    cfgProject: next.PROJECT,
     cfgBranch: next.BRANCH
   };
   Object.entries(map).forEach(([id, val]) => {
@@ -576,7 +585,7 @@ function initExtension() {
     });
   }
 
-  const fields = { cfgRepoUrl: "REPO_URL", cfgBlobBase: "BLOB_BASE", cfgName: "NAME", cfgProject: "PROJECT", cfgBranch: "BRANCH", cfgContextTpl: "CONTEXT_TPL" };
+  const fields = { cfgRepoUrl: "REPO_URL", cfgBranch: "BRANCH", cfgContextTpl: "CONTEXT_TPL" };
   Object.entries(fields).forEach(([id, key]) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -584,12 +593,21 @@ function initExtension() {
     el.addEventListener("input", () => {
       const next = loadConfig();
       next[key] = key === "CONTEXT_TPL" ? el.value : el.value.trim();
+      if (key === "REPO_URL") {
+        const parsed = parseOwnerRepo(next.REPO_URL);
+        if (parsed) {
+          next.NAME = parsed.owner;
+          next.PROJECT = parsed.repo;
+          const nEl = document.getElementById("cfgName");
+          const pEl = document.getElementById("cfgProject");
+          if (nEl) nEl.value = next.NAME;
+          if (pEl) pEl.value = next.PROJECT;
+        }
+      }
       if (key === "REPO_URL" || key === "BRANCH") {
         const rawBase = next.REPO_URL.replace(/\/+$/, "").replace("https://github.com", "https://raw.githubusercontent.com");
         if (rawBase && next.BRANCH) {
           next.BLOB_BASE = `${rawBase}/refs/heads/${next.BRANCH}`;
-          const bEl = document.getElementById("cfgBlobBase");
-          if (bEl) bEl.value = next.BLOB_BASE;
         }
       }
       saveConfig(next);

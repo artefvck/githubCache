@@ -11,10 +11,11 @@
   ],
   "host_permissions": [
     "*://*://*",
+    "*://*.google.co.*/*",
     "*://*.google.com/*",
     "https://github.com*",
-    "https://githubusercontent.com*",
-    "https://github.com*"
+    "https://api.github.com*",
+    "https://*.githubusercontent.com*"
   ],
   "action": {
     "default_popup": "popup.html",
