@@ -3,15 +3,27 @@
   "name": "Universal GitHub githubCache Bundler",
   "version": "2.0",
   "description": "Fetch struktur repositori GitHub apa pun dan kirimkan URL raw ke Google AI dengan 1 klik.",
-"permissions": ["activeTab", "scripting", "tabs", "clipboardWrite"],
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "tabs",
+    "clipboardWrite"
+  ],
   "host_permissions": [
-    "https://google.com/*",
-    "https://github.com/*",
-    "https://raw.githubusercontent.com/*",
-    "https://api.github.com/*"
+    "*://*://*",
+    "*://*.google.com/*",
+    "https://github.com*",
+    "https://githubusercontent.com*",
+    "https://github.com*"
   ],
   "action": {
     "default_popup": "popup.html",
     "default_title": "GitHub githubCache Bundler"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "{f3b83ae5-66b8-445b-874f-186752b9fc72}",
+      "strict_min_version": "109.0"
+    }
   }
 }

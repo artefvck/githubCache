@@ -199,33 +199,84 @@ async function syncToGoogleTab(text, autoSend = false) {
     }
 
     if (shouldSend) {
-      setTimeout(() => {
-        const container =
+      let attempts = 0;
+      const trySend = () => {
+        attempts++;
+        const root =
           el.closest("form, rich-textarea, [role='search'], [class*='input' i]")?.parentElement ||
           document.body;
-        const sendBtn =
-          container.querySelector(
-            'button[aria-label*="Kirim" i], button[aria-label*="Send" i], button[aria-label*="Submit" i], button[data-testid*="send" i], button[type="submit"]'
-          ) ||
-          Array.from(container.querySelectorAll("button")).find(
-            (b) => !b.disabled && b.getAttribute("aria-disabled") !== "true" && isVisible(b)
-          );
 
-        if (sendBtn && !sendBtn.disabled) {
-          sendBtn.click();
-        } else {
-          el.dispatchEvent(
-            new KeyboardEvent("keydown", {
-              key: "Enter",
-              code: "Enter",
-              keyCode: 13,
-              which: 13,
-              bubbles: true,
-              cancelable: true
-            })
+        const sendSelectors = [
+          "button[aria-label*='Kirim' i]",
+          "button[aria-label*='Send' i]",
+          "button[aria-label*='Submit' i]",
+          "button[aria-label*='Telusuri' i]",
+          "button[aria-label*='Search' i]",
+          "button[data-testid*='send' i]",
+          "button.send-button",
+          "button[type='submit']"
+        ];
+
+        let sendBtn = null;
+        for (const s of sendSelectors) {
+          const cand = Array.from(root.querySelectorAll(s)).find(
+            (b) => isVisible(b) && !b.disabled && b.getAttribute("aria-disabled") !== "true"
           );
+          if (cand) {
+            sendBtn = cand;
+            break;
+          }
         }
-      }, 200);
+
+        // Fallback: cari tombol aktif paling kanan di dalam kotak input
+        if (!sendBtn) {
+          const elRect = el.getBoundingClientRect();
+          const rightButtons = Array.from(root.querySelectorAll("button")).filter((b) => {
+            if (!isVisible(b) || b.disabled || b.getAttribute("aria-disabled") === "true") return false;
+            const r = b.getBoundingClientRect();
+            return r.left >= elRect.right - 60 && Math.abs(r.top - elRect.top) < 120;
+          });
+          if (rightButtons.length > 0) {
+            sendBtn = rightButtons[rightButtons.length - 1];
+          }
+        }
+
+        if (sendBtn) {
+          sendBtn.focus();
+          sendBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+          sendBtn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+          sendBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+          sendBtn.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+          sendBtn.click();
+          return;
+        }
+
+        if (attempts < 8) {
+          setTimeout(trySend, 120);
+          return;
+        }
+
+        // Fallback terakhir jika tombol tidak ditemukan: Enter dengan modifier lengkap
+        const form = el.closest("form");
+        if (form && typeof form.requestSubmit === "function") {
+          form.requestSubmit();
+        } else {
+          ["keydown", "keypress", "keyup"].forEach((evtType) => {
+            el.dispatchEvent(
+              new KeyboardEvent(evtType, {
+                key: "Enter",
+                code: "Enter",
+                keyCode: 13,
+                which: 13,
+                bubbles: true,
+                cancelable: true
+              })
+            );
+          });
+        }
+      };
+
+      setTimeout(trySend, 180);
     }
 
     return true;
@@ -257,7 +308,7 @@ async function dispatchPayload(payload, statusTitle) {
   const st = document.getElementById("status");
   if (st) st.textContent = s > 0 ? `Terkirim (${s} tab): ${statusTitle}` : `Disalin ke clipboard: ${statusTitle}`;
   const autoClose = Boolean(document.getElementById("chkAutoClose")?.checked);
-  if (s > 0 && autoClose) setTimeout(() => window.close(), 250);
+  if (s > 0 && autoClose) setTimeout(() => window.close(), autoSend ? 500 : 250);
 }
 
 async function sendFiles(files, title) {
