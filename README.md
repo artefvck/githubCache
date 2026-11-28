@@ -1,1 +1,68 @@
 # githubCache
+
+Ekstensi browser lintas platform (**Safari macOS**, **Chrome / Chromium**, & **Firefox Linux/Desktop**) untuk mengambil struktur direktori repositori GitHub apa pun dan menyuntikkan URL file mentah (`raw github`) secara terstruktur ke antarmuka Google AI / Gemini dalam satu klik.
+
+## Fitur Utama
+
+- **Auto-Detect Repositori**: Mendeteksi `REPO_URL` dan branch secara otomatis dari tab GitHub yang sedang terbuka.
+- **Batching Otomatis (Maks. 10 File)**: Membagi seluruh file repositori ke dalam paket `Part 1/N`, `Part 2/N`, serta pengelompokan otomatis berdasarkan folder/kategori.
+- **Konteks Kerja Dinamis**: Template *prompt* awal dapat diedit langsung dari UI ekstensi dengan variabel otomatis (`{REPO_URL}`, `{BLOB_BASE}`, `{NAME}`, `{PROJECT}`, `{BRANCH}`).
+- **Auto-Send & Compact Mode**: Mendukung pengiriman pesan otomatis ke kotak input AI serta mode hemat karakter untuk pengiriman multi-file.
+
+---
+
+## Cara Build & Instalasi
+
+### 1. Google Chrome / Brave / Edge (Chromium)
+
+Siapkan folder build bersih yang hanya berisi aset ekstensi (tanpa file Objective-C/xmake maupun peringatan manifest Firefox):
+
+```bash
+./build_chrome.sh
+```
+
+Cara memasang (cukup **sekali saja**, permanen meskipun browser ditutup):
+1. Buka `chrome://extensions` dan aktifkan **Developer mode** di pojok kanan atas.
+2. Klik **Load unpacked** lalu pilih folder **`build/chrome`**.
+3. Setiap kali memperbarui kode, cukup jalankan `./build_chrome.sh` dan klik ikon **Reload (↻)** pada kartu ekstensi.
+
+### 2. macOS (Safari Web Extension)
+
+Membutuhkan `xmake` dan Xcode Command Line Tools:
+
+```bash
+./build_safari.sh
+```
+
+Setelah build selesai:
+1. Buka **Safari → Settings → Extensions** (aktifkan *Develop → Allow Unsigned Extensions* jika diperlukan).
+2. Centang **githubCache** dan pilih **Always Allow on Every Website** agar injeksi ke tab Google AI berjalan lancar.
+
+### 3. Linux / Ubuntu (Firefox Reguler)
+
+Kemas paket ekstensi menggunakan skrip build Firefox:
+
+```bash
+./build_firefox.sh
+```
+
+Arsip akan dihasilkan di `build/firefox/githubCache-firefox.zip`:
+- **Uji Coba Sementara**: Buka `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on...** → pilih `manifest.json`.
+- **Instalasi Permanen (Self-Distribution)**: Upload `build/firefox/githubCache-firefox.zip` ke **addons.mozilla.org (AMO Developer Hub)** dengan opsi **"On your own"** (*unlisted*), lalu pasang file `.xpi` hasil tanda tangan Mozilla melalui `about:addons` → **Install Add-on From File...**.
+
+---
+
+## Struktur Proyek
+
+```text
+githubCache/
+├── app/               # Wrapper aplikasi host macOS (Cocoa)
+├── extension/         # Handler Safari Web Extension (Objective-C)
+├── manifest.json      # Konfigurasi WebExtension Manifest V3
+├── popup.html         # Antarmuka popup ekstensi
+├── popup.js           # Logika GitHub API, batching, dan injeksi DOM
+├── build.sh           # Skrip build & registrasi appex macOS (xmake)
+├── build_chrome.sh    # Skrip build folder bersih untuk Chrome/Chromium
+├── build_firefox.sh   # Skrip pengemasan paket Firefox (.zip)
+└── xmake.lua          # Konfigurasi build native macOS
+```
