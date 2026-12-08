@@ -1,3 +1,11 @@
+function setStatus(text, kind = "info") {
+  const st = document.getElementById("status");
+  if (!st) return;
+  st.textContent = text;
+  st.classList?.remove("st-success", "st-error");
+  if (kind === "success" || kind === "error") st.classList?.add("st-" + kind);
+}
+
 function setSourceBadge(mode) {
   const el = document.getElementById("sourceBadge");
   if (!el) return;
@@ -80,7 +88,7 @@ function renderStaticGrids(catsOverride) {
 
   if (partsSummary) {
     partsSummary.textContent =
-      "📦 Batch Parts (" + totalChunks + ") & Categories (" + entries.length + ")";
+      "Batch Parts (" + totalChunks + ") & Categories (" + entries.length + ")";
   }
 
   if (batchGrid) {
@@ -91,7 +99,7 @@ function renderStaticGrids(catsOverride) {
         "style",
         "grid-column:span 2;font-size:11px;color:#a1a1aa;padding:4px 0;"
       );
-      empty.innerHTML = "Klik <b>Fetch Struktur</b> di ⚙️ Konfigurasi untuk memuat Part &amp; Kategori.";
+      empty.innerHTML = "Klik <b>Fetch Struktur</b> di Konfigurasi untuk memuat Part &amp; Kategori.";
       fragment.appendChild(empty);
     } else {
       const shownChunks = Math.min(totalChunks, MAX_PART_BUTTONS);
@@ -144,7 +152,7 @@ function renderFileList(filterText = "") {
     empty.setAttribute("style", "padding:10px;font-size:11px;color:#a1a1aa;text-align:center;");
     empty.append("Belum ada struktur proyek. Buka ");
     const b1 = document.createElement("b");
-    b1.textContent = "⚙️ Konfigurasi";
+    b1.textContent = "Konfigurasi";
     empty.appendChild(b1);
     empty.append(" di atas lalu klik ");
     const b2 = document.createElement("b");

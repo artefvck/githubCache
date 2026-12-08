@@ -1,6 +1,5 @@
 async function autoDetectFromActiveTab(silent = false) {
   const api = typeof browser !== "undefined" ? browser : ext;
-  const st = document.getElementById("status");
   let tabs = [];
   try {
     tabs = await api.tabs.query({ currentWindow: true });
@@ -18,7 +17,7 @@ async function autoDetectFromActiveTab(silent = false) {
   });
 
   if (!ghTab || !ghTab.url) {
-    if (!silent && st) st.textContent = "Tidak ada tab GitHub yang terbuka di jendela ini.";
+    if (!silent) setStatus("Tidak ada tab GitHub yang terbuka di jendela ini.");
     return { detected: false };
   }
 
@@ -26,7 +25,7 @@ async function autoDetectFromActiveTab(silent = false) {
   const segs = u.pathname.split("/").filter(Boolean);
   const reserved = new Set(["settings", "notifications", "explore", "marketplace", "issues", "pulls", "organizations", "new"]);
   if (segs.length < 2 || reserved.has(segs.at(0).toLowerCase())) {
-    if (!silent && st) st.textContent = "Buka halaman repositori GitHub (user/repo) terlebih dahulu.";
+    if (!silent) setStatus("Buka halaman repositori GitHub (user/repo) terlebih dahulu.");
     return { detected: false };
   }
 
@@ -40,7 +39,7 @@ async function autoDetectFromActiveTab(silent = false) {
   } else if (prev.NAME === owner && prev.PROJECT === repo && prev.BRANCH) {
     branch = prev.BRANCH;
   } else {
-    if (st) st.textContent = `Mendeteksi default branch untuk ${owner}/${repo}...`;
+    setStatus(`Mendeteksi default branch untuk ${owner}/${repo}...`);
     branch = await detectDefaultBranch(owner, repo);
   }
   if (!branch) branch = "main";
@@ -70,7 +69,7 @@ async function autoDetectFromActiveTab(silent = false) {
     if (el) el.value = val;
   });
 
-  if (st) st.textContent = `Terdeteksi: ${owner}/${repo} (${branch})`;
+  setStatus(`Terdeteksi: ${owner}/${repo} (${branch})`, "success");
   return { detected: true, changed };
 }
 
@@ -80,9 +79,8 @@ async function fetchProjectStructure() {
   const requestId = ++fetchRequestSeq;
   const cfg = loadConfig();
   const parsed = parseOwnerRepo(cfg.REPO_URL);
-  const st = document.getElementById("status");
   if (!parsed) {
-    if (st) st.textContent = "REPO_URL tidak valid (harus format GitHub).";
+    setStatus("REPO_URL tidak valid (harus format GitHub).", "error");
     return;
   }
 
@@ -90,7 +88,7 @@ async function fetchProjectStructure() {
   const repoKey = getRepoCacheKey(cfg);
   const isCurrentRequest = () => requestId === fetchRequestSeq && getRepoCacheKey() === repoKey;
 
-  if (st) st.textContent = "Mengambil " + parsed.owner + "/" + parsed.repo + " (" + branch + ")...";
+  setStatus("Mengambil " + parsed.owner + "/" + parsed.repo + " (" + branch + ")...");
   try {
     const { files, source } = await fetchRepoTree(parsed.owner, parsed.repo, branch);
     if (!isCurrentRequest()) return;
@@ -101,9 +99,9 @@ async function fetchProjectStructure() {
     safeSetItem(TREE_CACHE_KEY, JSON.stringify(dynamicCats));
     setSourceBadge(source);
     const via = { cdn: "jsDelivr, tanpa kuota API", ungh: "ungh.cc, tanpa kuota API", api: "GitHub API" }[source] || source;
-    if (st) st.textContent = `Sukses memuat ${files.length} file (${via}).`;
+    setStatus(`Sukses memuat ${files.length} file (${via}).`, "success");
   } catch (err) {
-    if (isCurrentRequest() && st) st.textContent = "Gagal fetch: " + err.message;
+    if (isCurrentRequest()) setStatus("Gagal fetch: " + err.message, "error");
   }
 }
 
@@ -191,8 +189,7 @@ function initExtension() {
     renderDynamicUi("");
     if (Object.keys(getActiveCategories()).length > 0) setSourceBadge("cache");
 
-    const st = document.getElementById("status");
-    if (st) st.textContent = "Konfigurasi direset. REPO_URL/BRANCH disimpan; klik Fetch Struktur untuk memuat ulang.";
+    setStatus("Konfigurasi direset. REPO_URL/BRANCH disimpan; klik Fetch Struktur untuk memuat ulang.");
   });
 
   document.getElementById("btnInitContext")?.addEventListener("click", () => {
@@ -236,8 +233,7 @@ function initExtension() {
     } else {
       setSourceBadge("idle");
       document.getElementById("cfgDetails")?.setAttribute("open", "");
-      const st = document.getElementById("status");
-      if (st) st.textContent = "Repo terdeteksi. Klik 'Fetch Struktur' untuk memuat file.";
+      setStatus("Repo terdeteksi. Klik 'Fetch Struktur' untuk memuat file.");
     }
   })();
 }

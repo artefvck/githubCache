@@ -201,7 +201,7 @@ test("empty repo renders explicit empty state", () => {
   ctx.getActiveCategories = () => ({});
   ctx.renderDynamicUi("");
   assert.deepEqual(fileNames(document), []);
-  assert.equal(document.getElementById("partsSummary").textContent, "📦 Batch Parts (0) & Categories (0)");
+  assert.equal(document.getElementById("partsSummary").textContent, "Batch Parts (0) & Categories (0)");
   const emptyText = nodeText(document.getElementById("fileList"));
   assert.match(emptyText, /Belum ada struktur proyek/);
   assert.match(emptyText, /Fetch Struktur Proyek/);

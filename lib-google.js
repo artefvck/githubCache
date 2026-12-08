@@ -247,14 +247,14 @@ async function dispatchPayload(payload, statusTitle) {
   copyText(payload);
   const autoSend = Boolean(document.getElementById("chkAutoSend")?.checked);
   const { inserted, sent } = await syncToGoogleTab(payload, autoSend);
-  const st = document.getElementById("status");
-  if (st) {
-    st.textContent = sent
+  setStatus(
+    sent
       ? `Terkirim: ${statusTitle}`
       : inserted
         ? `Disisipkan ke tab Google, belum terkirim (klik Kirim di tab tujuan): ${statusTitle}`
-        : `Disalin ke clipboard: ${statusTitle}`;
-  }
+        : `Disalin ke clipboard: ${statusTitle}`,
+    sent ? "success" : "info"
+  );
   const autoClose = Boolean(document.getElementById("chkAutoClose")?.checked);
   if (inserted && autoClose) setTimeout(() => window.close(), autoSend ? 500 : 250);
 }
