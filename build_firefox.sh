@@ -7,22 +7,22 @@ OUT_ZIP="${OUT_DIR}/githubCache-firefox.zip"
 mkdir -p "${OUT_DIR}"
 rm -f "${OUT_ZIP}"
 
+# Gecko settings apply only to the in-zip copy; source manifest.json is never modified.
 python3 -c '
 import json, pathlib, zipfile
 
-mf_path = pathlib.Path("manifest.json")
-mf = json.loads(mf_path.read_text(encoding="utf-8"))
+mf = json.loads(pathlib.Path("manifest.json").read_text(encoding="utf-8"))
 mf.setdefault("browser_specific_settings", {
     "gecko": {
         "id": "{f3b83ae5-66b8-445b-874f-186752b9fc72}",
         "strict_min_version": "109.0"
     }
 })
-mf_path.write_text(json.dumps(mf, indent=2) + "\n", encoding="utf-8")
 
 with zipfile.ZipFile("build/firefox/githubCache-firefox.zip", "w", zipfile.ZIP_DEFLATED) as zf:
-    for f in ["manifest.json", "popup.html", "popup.js"]:
-        zf.write(f)
+    zf.writestr("manifest.json", (json.dumps(mf, indent=2) + "\n").encode("utf-8"))
+    for f in ["popup.html", "popup.js"]:
+        zf.write(f, arcname=f)
 '
 
 echo "Paket Firefox siap: ${OUT_ZIP}"

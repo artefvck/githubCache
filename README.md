@@ -59,13 +59,17 @@ Arsip akan dihasilkan di `build/firefox/githubCache-firefox.zip`:
 
 ```text
 githubCache/
-├── app/               # Wrapper aplikasi host macOS (Cocoa)
-├── extension/         # Handler Safari Web Extension (Objective-C)
-├── manifest.json      # Konfigurasi WebExtension Manifest V3
-├── popup.html         # Antarmuka popup ekstensi
-├── popup.js           # Logika GitHub API, batching, dan injeksi DOM
-├── build.sh           # Skrip build & registrasi appex macOS (xmake)
-├── build_chrome.sh    # Skrip build folder bersih untuk Chrome/Chromium
-├── build_firefox.sh   # Skrip pengemasan paket Firefox (.zip)
-└── xmake.lua          # Konfigurasi build native macOS
+├── app/                  # Wrapper aplikasi host macOS (Cocoa)
+├── extension/            # Handler Safari Web Extension (Objective-C)
+├── manifest.json         # Konfigurasi WebExtension Manifest V3 (sumber; build scripts menyalin versi per-browser)
+├── popup.html            # Antarmuka popup ekstensi
+├── popup.js              # Logika GitHub API, batching, dan injeksi DOM
+├── tests/                # node --test (npm test)
+├── build_chrome.sh       # Folder build bersih untuk Chrome/Chromium
+├── build_firefox.sh      # Paket Firefox (.zip), manifest sumber tidak diubah
+├── build_safari.sh       # Build & registrasi appex macOS (xmake)
+├── build_windows.ps1     # Padanan build Chrome/Firefox untuk Windows (PowerShell)
+├── xmake.lua             # Konfigurasi build native macOS
+├── .github/workflows/    # CI: npm run check + npm test
+└── anti-slop/            # Audit findings (antislop mode after)
 ```

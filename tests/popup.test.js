@@ -421,3 +421,337 @@ test("getActiveCategories uses per-repo cache, legacy cache, and repo-less fallb
   ctx.localStorage.setItem(TREE_CACHE_KEY, JSON.stringify(rendered));
   assert.deepEqual(JSON.parse(JSON.stringify(ctx.getActiveCategories())), rendered);
 });
+
+// --- Fixes #1/#2: Google-tab targeting + honest inserted/sent reporting ---
+
+test("getGoogleTabs returns [] when no Google tab is open (#1)", async () => {
+  const ctx = makeContext({ chrome: { tabs: { query: async () => [{ id: 1, url: "https://example.com/", active: true }] } } });
+  assert.equal((await ctx.getGoogleTabs()).length, 0);
+});
+
+test("getGoogleTabs prefers AI-mode www.google.com tab (#2)", async () => {
+  const tabs = [
+    { id: 1, url: "https://google.com/", active: true },
+    { id: 2, url: "https://www.google.com/search?q=x&udm=50", active: false }
+  ];
+  const ctx = makeContext({ chrome: { tabs: { query: async () => tabs } } });
+  const result = await ctx.getGoogleTabs();
+  assert.equal(result[0].id, 2);
+});
+
+test("syncToGoogleTab never injects when no Google tab exists (#1)", async () => {
+  let calls = 0;
+  const ctx = makeContext({
+    chrome: {
+      tabs: { query: async () => [{ id: 9, url: "https://example.com/", active: true }] },
+      scripting: { executeScript: async () => { calls++; return [{ result: { inserted: true, sent: true } }]; } }
+    }
+  });
+  const never = await ctx.syncToGoogleTab("payload", true);
+  assert.equal(never.inserted, false);
+  assert.equal(never.sent, false);
+  assert.equal(calls, 0);
+});
+
+test("syncToGoogleTab reports inserted vs sent separately (#2)", async () => {
+  const mk = (result) => makeContext({
+    chrome: {
+      tabs: { query: async () => [{ id: 3, url: "https://www.google.com/", active: true }] },
+      scripting: { executeScript: async () => [{ result }] }
+    }
+  });
+  const first = await mk({ inserted: true, sent: true }).syncToGoogleTab("p", true);
+  assert.equal(first.inserted, true);
+  assert.equal(first.sent, true);
+  const second = await mk({ inserted: true, sent: false }).syncToGoogleTab("p", true);
+  assert.equal(second.inserted, true);
+  assert.equal(second.sent, false);
+  const third = await mk(false).syncToGoogleTab("p", true);
+  assert.equal(third.inserted, false);
+  assert.equal(third.sent, false);
+});
+
+function makeInjectorContext({ withSendButton }) {
+  const HTMLTextAreaElement = class {};
+  const textarea = new HTMLTextAreaElement();
+  let sendClicked = false;
+  Object.assign(textarea, {
+    value: "", selectionStart: 0, selectionEnd: 0,
+    focus() {}, click() {}, dispatchEvent() { return true; }, closest() { return null; },
+    getBoundingClientRect() { return { width: 200, height: 40, left: 0, top: 0, right: 200 }; }
+  });
+  const sendBtn = {
+    disabled: false,
+    getAttribute() { return null; },
+    focus() {}, dispatchEvent() { return true; },
+    click() { sendClicked = true; },
+    getBoundingClientRect() { return { width: 50, height: 30, left: 180, top: 0, right: 230 }; }
+  };
+  const selectAll = (sel) => {
+    if (sel === 'textarea[name="q"]') return [textarea];
+    if (withSendButton && sel.includes("aria-label*='Send'")) return [sendBtn];
+    return [];
+  };
+  const EventStub = class { constructor(type, opts) { this.type = type; Object.assign(this, opts); } };
+  const ctx = makeContext({
+    document: { body: { querySelectorAll: selectAll }, querySelector: () => null, querySelectorAll: selectAll },
+    window: { getComputedStyle: () => ({ display: "block", visibility: "visible" }) },
+    location: { hostname: "www.google.com", search: "" },
+    HTMLTextAreaElement,
+    InputEvent: EventStub, Event: EventStub, PointerEvent: EventStub, MouseEvent: EventStub, KeyboardEvent: EventStub,
+    chrome: {
+      tabs: { query: async () => [{ id: 5, url: "https://www.google.com/", active: true }] },
+      scripting: { executeScript: async (opts) => [{ result: await opts.func(...opts.args) }] }
+    }
+  });
+  return { ctx, textarea, sendClicked: () => sendClicked };
+}
+
+test("injector inserts via hostname-detected AI page and reports sent=true (#2)", async () => {
+  const { ctx, textarea, sendClicked } = makeInjectorContext({ withSendButton: true });
+  const result = await ctx.syncToGoogleTab("hello", true);
+  assert.equal(result.inserted, true);
+  assert.equal(result.sent, true);
+  assert.equal(sendClicked(), true);
+  assert.equal(textarea.value, "hello");
+});
+
+test("injector reports sent=false when no send button or form exists (#2)", async () => {
+  const { ctx, textarea } = makeInjectorContext({ withSendButton: false });
+  const result = await ctx.syncToGoogleTab("hello", true);
+  assert.equal(result.inserted, true);
+  assert.equal(result.sent, false);
+  assert.equal(textarea.value, "hello");
+});
+
+test("dispatchPayload distinguishes Terkirim / inserted-only / clipboard (#2)", async () => {
+  const run = async (result) => {
+    const document = makeDocument();
+    const status = document.register("status", new FakeNode("div"));
+    const autoSend = document.register("chkAutoSend", new FakeNode("input"));
+    autoSend.checked = true;
+    const autoClose = document.register("chkAutoClose", new FakeNode("input"));
+    autoClose.checked = false;
+    document.register("chkCompact", new FakeNode("input"));
+    let copied = null;
+    const ctx = makeContext({
+      document,
+      navigator: { clipboard: { writeText: async (t) => { copied = t; } } },
+      chrome: {
+        tabs: { query: async () => [{ id: 4, url: "https://www.google.com/", active: true }] },
+        scripting: { executeScript: async () => [{ result }] }
+      }
+    });
+    await ctx.dispatchPayload("payload", "MyTitle");
+    return { status: status.textContent, copied };
+  };
+  assert.equal((await run({ inserted: true, sent: true })).status, "Terkirim: MyTitle");
+  assert.match((await run({ inserted: true, sent: false })).status, /^Disisipkan ke tab Google, belum terkirim/);
+  const clip = await run(false);
+  assert.equal(clip.status, "Disalin ke clipboard: MyTitle");
+  assert.equal(clip.copied, "payload");
+});
+
+// --- Fix #3: quota-safe caching ---
+
+test("fetchProjectStructure renders even when cache write exceeds quota (#3)", async () => {
+  const document = makeRenderDocument();
+  const status = document.register("status", new FakeNode("div"));
+  const ctx = makeContext({ document });
+  setRepo(ctx, "o", "r");
+  ctx.fetchRepoTree = async () => ({ files: ["README.md", "app/main.js"], source: "cdn" });
+  const originalSetItem = ctx.localStorage.setItem.bind(ctx.localStorage);
+  ctx.localStorage.setItem = (k, v) => { if (k.startsWith(TREE_CACHE_KEY)) throw new Error("QuotaExceededError"); originalSetItem(k, v); };
+  await ctx.fetchProjectStructure();
+  assert.deepEqual(fileNames(document).slice().sort(), ["README.md", "app/main.js"]);
+  assert.match(status.textContent, /^Sukses memuat 2 file/);
+});
+
+test("safeSetItem evicts other repos caches on quota error, keeps same repo (#3)", async () => {
+  const ctx = makeFetchProjectCtx();
+  setRepo(ctx, "o", "r");
+  ctx.localStorage.setItem(repoCacheKey("old", "repo"), JSON.stringify({ root: { label: "x (1)", files: ["old.js"] } }));
+  ctx.localStorage.setItem("ext_tree_etag:old/repo@main", "\"etag-old\"");
+  ctx.localStorage.setItem("ext_tree_etag:o/r@main", "\"etag-current\"");
+  const originalSetItem = ctx.localStorage.setItem.bind(ctx.localStorage);
+  ctx.localStorage.setItem = (k, v) => {
+    if (k === repoCacheKey("o", "r") && ctx.localStorage.getItem(repoCacheKey("old", "repo"))) throw new Error("QuotaExceededError");
+    originalSetItem(k, v);
+  };
+  ctx.fetchRepoTree = async () => ({ files: ["new.js"], source: "cdn" });
+  await ctx.fetchProjectStructure();
+  assert.equal(ctx.localStorage.getItem(repoCacheKey("old", "repo")), null);
+  assert.equal(ctx.localStorage.getItem("ext_tree_etag:old/repo@main"), null);
+  assert.equal(ctx.localStorage.getItem("ext_tree_etag:o/r@main"), "\"etag-current\"");
+  assert.ok(ctx.localStorage.getItem(repoCacheKey("o", "r")));
+  assert.ok(ctx.localStorage.getItem(TREE_CACHE_KEY));
+});
+
+test("Reset purges per-repo/etag/paths caches, keeps repo config (#3)", async () => {
+  const document = makeDocument();
+  const handlers = {};
+  const btn = document.register("btnResetCfg", new FakeNode("button"));
+  btn.addEventListener = (ev, fn) => { handlers[ev] = fn; };
+  document.register("status", new FakeNode("div"));
+  const ctx = makeContext({ document, chrome: { tabs: { query: async () => [] } } });
+  setRepo(ctx, "o", "r");
+  ctx.localStorage.setItem(TREE_CACHE_KEY, "{}");
+  ctx.localStorage.setItem(repoCacheKey("o", "r"), "{}");
+  ctx.localStorage.setItem("ext_tree_etag:o/r@main", "\"e\"");
+  ctx.localStorage.setItem("ext_tree_paths:o/r@main", "[]");
+  ctx.initExtension();
+  handlers.click();
+  assert.equal(ctx.localStorage.getItem(TREE_CACHE_KEY), null);
+  assert.equal(ctx.localStorage.getItem(repoCacheKey("o", "r")), null);
+  assert.equal(ctx.localStorage.getItem("ext_tree_etag:o/r@main"), null);
+  assert.equal(ctx.localStorage.getItem("ext_tree_paths:o/r@main"), null);
+  const cfg = JSON.parse(ctx.localStorage.getItem(CFG_KEY));
+  assert.equal(cfg.REPO_URL, "https://github.com/o/r");
+  assert.equal(cfg.TOKEN, "");
+});
+
+// --- Round 2: findings #4/#5/#6/#8/#12 ---
+
+test("normalizeTreePaths keeps .github workflows, drops other dot-segments (#12)", () => {
+  const ctx = makeContext();
+  const out = ctx.normalizeTreePaths([".github/workflows/ci.yml", ".env", "src/.env.local", ".git/config", "src/main.js", ".gitignore"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(out)), [".github/workflows/ci.yml", "src/main.js"]);
+});
+
+test("detectDefaultBranch falls back to GitHub API default_branch (#12)", async () => {
+  const ctx = makeContext();
+  const seen = [];
+  ctx.fetch = async (url) => {
+    seen.push(String(url));
+    if (String(url).includes("ungh.cc")) return { ok: false, status: 404, json: async () => ({}) };
+    return { ok: true, json: async () => ({ default_branch: "dev" }) };
+  };
+  assert.equal(await ctx.detectDefaultBranch("o", "r"), "dev");
+  assert.ok(seen.some((u) => u.includes("api.github.com/repos/o/r")));
+});
+
+test("detectDefaultBranch short-circuits on ungh success (#12)", async () => {
+  const ctx = makeContext();
+  let calls = 0;
+  ctx.fetch = async () => { calls++; return { ok: true, json: async () => ({ repo: { defaultBranch: "main" } }) }; };
+  assert.equal(await ctx.detectDefaultBranch("o", "r"), "main");
+  assert.equal(calls, 1);
+});
+
+test("autoDetect resolves slash branch from blob URL (#6)", async () => {
+  const ctx = makeContext({
+    chrome: { tabs: { query: async () => [{ id: 1, url: "https://github.com/o/r/blob/feature/x/src/main.js", active: true }] } }
+  });
+  ctx.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("/branches/feature%2Fx%2Fsrc%2Fmain.js")) return { ok: false, status: 404, json: async () => ({}) };
+    if (u.includes("/branches/feature%2Fx%2Fsrc")) return { ok: false, status: 404, json: async () => ({}) };
+    if (u.includes("/branches/feature%2Fx")) return { ok: true, status: 200, json: async () => ({}) };
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  const res = await ctx.autoDetectFromActiveTab(true);
+  assert.equal(res.detected, true);
+  assert.equal(ctx.loadConfig().BRANCH, "feature/x");
+});
+
+test("autoDetect falls back to first segment when no branch candidate exists (#6)", async () => {
+  const ctx = makeContext({
+    chrome: { tabs: { query: async () => [{ id: 1, url: "https://github.com/o/r/tree/feature/x", active: true }] } }
+  });
+  ctx.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
+  await ctx.autoDetectFromActiveTab(true);
+  assert.equal(ctx.loadConfig().BRANCH, "feature");
+});
+
+test("renderFileList caps DOM rows and shows a notice (#4)", () => {
+  const document = makeRenderDocument();
+  const ctx = renderCtx(document);
+  const files = Array.from({ length: 600 }, (_, i) => `f${i}.js`);
+  ctx.getActiveCategories = () => ({ root: { label: `root (${files.length})`, files } });
+  ctx.renderFileList("");
+  assert.equal(fileNames(document).length, 500);
+  assert.match(nodeText(document.getElementById("fileList")), /dari 600 file/);
+});
+
+test("renderStaticGrids caps Part buttons and shows a notice (#4)", () => {
+  const document = makeRenderDocument();
+  const ctx = renderCtx(document);
+  const files = Array.from({ length: 3000 }, (_, i) => `dir/f${i}.js`);
+  ctx.getActiveCategories = () => ({ dir: { label: "dir (3000)", files } });
+  ctx.renderStaticGrids();
+  assert.equal(findByClass(document.getElementById("batchGrid"), "primary").length, 250);
+  assert.match(nodeText(document.getElementById("batchGrid")), /dari 300 part/);
+});
+
+test("category button sends files in chunks of 10 (#5)", async () => {
+  const document = makeRenderDocument();
+  const ctx = renderCtx(document);
+  const files = Array.from({ length: 25 }, (_, i) => `big/f${i}.js`);
+  ctx.getActiveCategories = () => ({ big: { label: "big (25)", files } });
+  const sent = [];
+  ctx.sendFiles = async (f, title) => { sent.push({ n: f.length, title }); };
+  ctx.renderStaticGrids();
+  const btn = document.getElementById("catGrid").children[0];
+  await btn.onclick();
+  assert.deepEqual(sent, [
+    { n: 10, title: "big 1/3" },
+    { n: 10, title: "big 2/3" },
+    { n: 5, title: "big 3/3" }
+  ]);
+});
+
+test("search input debounces re-render (#4)", async () => {
+  const document = makeRenderDocument();
+  const handlers = {};
+  const search = document.register("searchFile", new FakeNode("input"));
+  search.value = "";
+  search.addEventListener = (ev, fn) => { handlers[ev] = fn; };
+  const clearBtn = document.register("btnClearSearch", new FakeNode("button"));
+  clearBtn.addEventListener = (ev, fn) => { handlers["clear:" + ev] = fn; };
+  const ctx = makeContext({ document, chrome: { tabs: { query: async () => [] } } });
+  setRepo(ctx, "o", "r");
+  ctx.localStorage.setItem(repoCacheKey("o", "r"), JSON.stringify({ root: { label: "root (2)", files: ["a.js", "b.js"] } }));
+  ctx.initExtension();
+  assert.equal(fileNames(document).length, 2);
+  search.value = "zzz";
+  handlers.input();
+  assert.equal(fileNames(document).length, 2);
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  assert.equal(fileNames(document).length, 0);
+  assert.match(nodeText(document.getElementById("fileList")), /Tidak ada file cocok/);
+});
+
+test("injector appends to existing contenteditable draft instead of replacing it (#8)", async () => {
+  const el = {
+    textContent: "draft", innerText: "draft",
+    focus() {}, click() {}, dispatchEvent() { return true; }, closest() { return null; },
+    getBoundingClientRect() { return { width: 200, height: 40, left: 0, top: 0, right: 200 }; }
+  };
+  const calls = [];
+  const selectAll = (sel) => (sel === 'div[contenteditable="true"][role="textbox"]' ? [el] : []);
+  const EventStub = class { constructor(type, opts) { this.type = type; Object.assign(this, opts); } };
+  const ctx = makeContext({
+    document: {
+      body: { querySelectorAll: selectAll },
+      querySelector: () => null,
+      querySelectorAll: selectAll,
+      createRange: () => ({ selectNodeContents() {} }),
+      execCommand(cmd, _ui, value) { calls.push([cmd, value]); if (cmd === "insertText") el.textContent += value; return true; }
+    },
+    window: {
+      getComputedStyle: () => ({ display: "block", visibility: "visible" }),
+      getSelection: () => ({ removeAllRanges() {}, addRange() {}, collapseToEnd() {} })
+    },
+    location: { hostname: "www.google.com", search: "" },
+    HTMLTextAreaElement: class {},
+    InputEvent: EventStub, Event: EventStub, PointerEvent: EventStub, MouseEvent: EventStub, KeyboardEvent: EventStub,
+    chrome: {
+      tabs: { query: async () => [{ id: 6, url: "https://www.google.com/", active: true }] },
+      scripting: { executeScript: async (opts) => [{ result: await opts.func(...opts.args) }] }
+    }
+  });
+  const result = await ctx.syncToGoogleTab("hello", false);
+  assert.equal(result.inserted, true);
+  assert.equal(el.textContent, "draft\n\nhello");
+  assert.deepEqual(calls, [["insertText", "\n\nhello"]]);
+});

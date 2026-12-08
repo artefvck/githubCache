@@ -68,12 +68,13 @@
       box-shadow: 0 0 0 2px rgba(90, 162, 255, 0.16);
     }
     textarea { resize: vertical; min-height: 72px; line-height: 1.4; }
+    .cfg-hint { display: block; margin-top: 3px; font-size: 10px; font-weight: 400; letter-spacing: normal; text-transform: none; color: var(--muted); line-height: 1.4; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 5px; }
     button {
       display: inline-flex; align-items: center; justify-content: center; gap: 5px;
       background: var(--surface-2); color: var(--text);
       border: 1px solid var(--border); border-radius: 7px;
-      padding: 6px 8px; font-size: 11px; font-weight: 500; font-family: inherit;
+      padding: 6px 8px; min-height: 32px; font-size: 11px; font-weight: 500; font-family: inherit;
       cursor: pointer; text-align: center;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       transition: background 0.12s, border-color 0.12s, transform 0.06s;
@@ -113,7 +114,7 @@
     .cat-header:first-child { margin-top: 0; }
     .file-item {
       display: block; width: 100%; border: none; background: transparent;
-      color: #cfd2de; padding: 3.5px 6px; font-size: 10.5px; text-align: left;
+      color: #cfd2de; padding: 7px 8px; min-height: 30px; font-size: 11px; text-align: left;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       border-radius: 5px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -123,8 +124,8 @@
       margin-top: 8px; padding: 8px 2px 0; border-top: 1px solid var(--border-soft);
       display: flex; flex-direction: column; gap: 5px;
     }
-    .opt-row { display: flex; align-items: center; gap: 7px; font-size: 11px; color: #c9ccda; cursor: pointer; user-select: none; }
-    .opt-row input[type="checkbox"] { accent-color: var(--accent-2); width: 13px; height: 13px; cursor: pointer; margin: 0; }
+    .opt-row { display: flex; align-items: center; gap: 7px; font-size: 11px; color: #c9ccda; cursor: pointer; user-select: none; padding: 5px 2px; }
+    .opt-row input[type="checkbox"] { accent-color: var(--accent-2); width: 16px; height: 16px; flex: 0 0 auto; cursor: pointer; margin: 0; }
     #status {
       margin-top: 8px; padding: 6px 8px; border-radius: 7px;
       background: rgba(90, 162, 255, 0.06); border: 1px solid rgba(90, 162, 255, 0.12);
@@ -148,7 +149,7 @@
       <label class="field">REPO_URL:<input id="cfgRepoUrl" type="text" /></label>
       <div class="cfg-row">
         <label class="field">BRANCH:<input id="cfgBranch" type="text" placeholder="main" /></label>
-        <label class="field">GITHUB_TOKEN (opsional):<input id="cfgToken" type="password" placeholder="ghp_... / github_pat_..." /></label>
+        <label class="field">GITHUB_TOKEN (opsional):<input id="cfgToken" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_... / github_pat_..." /><span class="cfg-hint">Tersimpan apa adanya di localStorage ekstensi. Pakai fine-grained PAT read-only (Contents), atau kosongkan untuk repo publik.</span></label>
       </div>
       <label class="field">KONTEKS KERJA (variabel: {REPO_URL}, {BLOB_BASE}, {NAME}, {PROJECT}, {BRANCH}):
         <textarea id="cfgContextTpl" rows="5"></textarea>
@@ -171,8 +172,8 @@
   </details>
 
   <div class="search-wrap">
-    <input id="searchFile" type="text" placeholder="Cari file di repositori..." />
-    <button id="btnClearSearch" type="button">✕</button>
+    <input id="searchFile" type="text" aria-label="Cari file di repositori" placeholder="Cari file di repositori..." />
+    <button id="btnClearSearch" type="button" aria-label="Hapus pencarian">✕</button>
   </div>
 
   <div id="fileList" class="scroll-box"></div>
@@ -183,7 +184,7 @@
     <label class="opt-row"><input type="checkbox" id="chkCompact" /><span>Compact (hemat karakter untuk batch &gt; 1 file)</span></label>
   </div>
 
-  <div id="status">Siap.</div>
+  <div id="status" role="status" aria-live="polite">Siap.</div>
   <script src="popup.js"></script>
 </body>
 </html>

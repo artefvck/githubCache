@@ -2,6 +2,7 @@
 set -euo pipefail
 
 OUT_DIR="build/chrome"
+rm -rf "${OUT_DIR}"
 mkdir -p "${OUT_DIR}"
 
 python3 -c '

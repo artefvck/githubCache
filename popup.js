@@ -3,6 +3,9 @@ const ext = typeof browser !== "undefined" ? browser : chrome;
 const TREE_CACHE_KEY = "ext_dynamic_categories";
 const CFG_KEY = "ext_repo_config";
 const CHUNK_SIZE = 10;
+const MAX_RENDERED_FILES = 500;
+const MAX_PART_BUTTONS = 250;
+const SEARCH_DEBOUNCE_MS = 120;
 const API_BASE = "https://api.github.com";
 const CDN_BASE = "https://data.jsdelivr.com/v1/packages/gh";
 const UNGH_BASE = "https://ungh.cc/repos";
@@ -113,6 +116,39 @@ function saveConfig(cfg) {
   }
   if (badgeEl) badgeEl.textContent = cfg.BRANCH || "main";
 }
+function purgeTreeCaches(exceptKey = null) {
+  const prefixes = [`${TREE_CACHE_KEY}:`, `${ETAG_PREFIX}:`, `${PATHS_PREFIX}:`];
+  const stale = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k !== exceptKey && (k === TREE_CACHE_KEY || prefixes.some((p) => k.startsWith(p)))) stale.push(k);
+  }
+  stale.forEach((k) => { try { localStorage.removeItem(k); } catch {} });
+}
+
+function safeSetItem(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {}
+  // Quota exceeded: evict other repos' tree caches (keep same-repo etag/paths), retry once.
+  const suffixOf = (k) => (k.includes(":") ? k.slice(k.indexOf(":") + 1) : k);
+  const suffix = suffixOf(key);
+  const prefixes = [`${TREE_CACHE_KEY}:`, `${ETAG_PREFIX}:`, `${PATHS_PREFIX}:`];
+  const stale = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k || k === key || suffixOf(k) === suffix) continue;
+    if (k === TREE_CACHE_KEY || prefixes.some((p) => k.startsWith(p))) stale.push(k);
+  }
+  stale.forEach((k) => { try { localStorage.removeItem(k); } catch {} });
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function groupFilesByCategory(paths) {
   const groups = {};
@@ -213,13 +249,12 @@ async function getGoogleTabs() {
   };
 
   const isAiChatUrl = (urlStr) => {
-    const u = (urlStr || "").toLowerCase();
-    return (
-      u.includes("https://google.com") ||
-      u.includes("https://google.com") ||
-      u.includes("udm=50") ||
-      u.includes("/aimode")
-    );
+    try {
+      const u = new URL(urlStr || "");
+      return isGoogleHost(u.href) && (u.search.includes("udm=50") || u.pathname.includes("/aimode"));
+    } catch {
+      return false;
+    }
   };
 
   const matched = all.filter((t) => isGoogleHost(t.url));
@@ -230,13 +265,15 @@ async function getGoogleTabs() {
       return (b.active ? 1 : 0) - (a.active ? 1 : 0);
     });
   }
-  return all.filter((t) => t.active);
+  // No Google tab open: never inject into an unrelated active tab.
+  return [];
 }
 
 async function syncToGoogleTab(text, autoSend = false) {
   const api = typeof browser !== "undefined" ? browser : ext;
   const tabs = await getGoogleTabs();
   let synced = 0;
+  let sent = false;
 
   const injector = (val, shouldSend) => {
     const isVisible = (el) => {
@@ -248,9 +285,12 @@ async function syncToGoogleTab(text, autoSend = false) {
     };
 
     // Prioritaskan editor chat utama Google / Gemini / AI Mode; hindari kotak search biasa jika bukan mode AI
+    const hn = location.hostname;
     const isAiPage =
-      location.hostname.includes("https://google.com") ||
-      location.hostname.includes("https://google.com") ||
+      hn === "google.com" ||
+      hn.endsWith(".google.com") ||
+      hn === "google.co.id" ||
+      hn.endsWith(".google.co.id") ||
       location.search.includes("udm=50") ||
       Boolean(document.querySelector("rich-textarea, [data-xid='aim-input'], [class*='aim-' i]"));
 
@@ -296,11 +336,12 @@ async function syncToGoogleTab(text, autoSend = false) {
       sel.removeAllRanges();
       sel.addRange(range);
 
-      document.execCommand("selectAll", false, null);
-      document.execCommand("delete", false, null);
-      const ok = document.execCommand("insertText", false, val);
+      const existing = el.textContent.trim();
+      const toInsert = existing ? `\n\n${val}` : val;
+      sel.collapseToEnd();
+      const ok = document.execCommand("insertText", false, toInsert);
       if (!ok || !el.textContent.trim()) {
-        el.innerText = val;
+        el.innerText = existing ? `${el.innerText}\n\n${val}` : val;
       }
       el.dispatchEvent(
         new InputEvent("input", {
@@ -313,8 +354,16 @@ async function syncToGoogleTab(text, autoSend = false) {
       el.dispatchEvent(new Event("change", { bubbles: true }));
     }
 
-    if (shouldSend) {
+    if (!shouldSend) return { inserted: true, sent: false };
+
+    return new Promise((resolve) => {
       let attempts = 0;
+      let settled = false;
+      const done = (sent) => {
+        if (settled) return;
+        settled = true;
+        resolve({ inserted: true, sent });
+      };
       const trySend = () => {
         attempts++;
         const root =
@@ -363,6 +412,7 @@ async function syncToGoogleTab(text, autoSend = false) {
           sendBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
           sendBtn.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
           sendBtn.click();
+          done(true);
           return;
         }
 
@@ -375,7 +425,9 @@ async function syncToGoogleTab(text, autoSend = false) {
         const form = el.closest("form");
         if (form && typeof form.requestSubmit === "function") {
           form.requestSubmit();
+          done(true);
         } else {
+          // Synthetic Enter may trip page keydown handlers but is untrusted: report as not sent.
           ["keydown", "keypress", "keyup"].forEach((evtType) => {
             el.dispatchEvent(
               new KeyboardEvent(evtType, {
@@ -388,13 +440,12 @@ async function syncToGoogleTab(text, autoSend = false) {
               })
             );
           });
+          done(false);
         }
       };
 
       setTimeout(trySend, 180);
-    }
-
-    return true;
+    });
   };
 
   for (const t of tabs) {
@@ -405,25 +456,34 @@ async function syncToGoogleTab(text, autoSend = false) {
         func: injector,
         args: [text, autoSend]
       });
-      if (res && res[0] && res[0].result) {
+      const result = res && res[0] ? res[0].result : null;
+      const inserted = result === true || Boolean(result && result.inserted);
+      if (inserted) {
         synced++;
+        sent = Boolean(result && result.sent);
         break;
       }
     } catch (err) {
       console.warn("[githubCache] Failed injecting into tab:", t.id, err);
     }
   }
-  return synced;
+  return { inserted: synced > 0, sent };
 }
 
 async function dispatchPayload(payload, statusTitle) {
   copyText(payload);
   const autoSend = Boolean(document.getElementById("chkAutoSend")?.checked);
-  const s = await syncToGoogleTab(payload, autoSend);
+  const { inserted, sent } = await syncToGoogleTab(payload, autoSend);
   const st = document.getElementById("status");
-  if (st) st.textContent = s > 0 ? `Terkirim (${s} tab): ${statusTitle}` : `Disalin ke clipboard: ${statusTitle}`;
+  if (st) {
+    st.textContent = sent
+      ? `Terkirim: ${statusTitle}`
+      : inserted
+        ? `Disisipkan ke tab Google, belum terkirim (klik Kirim di tab tujuan): ${statusTitle}`
+        : `Disalin ke clipboard: ${statusTitle}`;
+  }
   const autoClose = Boolean(document.getElementById("chkAutoClose")?.checked);
-  if (s > 0 && autoClose) setTimeout(() => window.close(), autoSend ? 500 : 250);
+  if (inserted && autoClose) setTimeout(() => window.close(), autoSend ? 500 : 250);
 }
 
 async function sendFiles(files, title) {
@@ -438,10 +498,18 @@ const body = isCompact
   await dispatchPayload(entry, title);
 }
 
+async function sendFilesChunked(files, title) {
+  const chunks = Math.ceil(files.length / CHUNK_SIZE) || 1;
+  for (let i = 0; i < chunks; i++) {
+    const slice = files.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+    await sendFiles(slice, chunks > 1 ? `${title} ${i + 1}/${chunks}` : title);
+  }
+}
+
 let renderCache = { ready: false, entries: [], allFiles: [], totalChunks: 0 };
 
-function renderStaticGrids() {
-  const cats = getActiveCategories();
+function renderStaticGrids(catsOverride) {
+  const cats = catsOverride || getActiveCategories();
   const entries = Object.entries(cats).map(([key, cat]) => {
     const files = Array.isArray(cat.files) ? cat.files : [];
     return {
@@ -476,7 +544,8 @@ function renderStaticGrids() {
       empty.innerHTML = "Klik <b>Fetch Struktur</b> di ⚙️ Konfigurasi untuk memuat Part &amp; Kategori.";
       fragment.appendChild(empty);
     } else {
-      for (let i = 0; i < totalChunks; i++) {
+      const shownChunks = Math.min(totalChunks, MAX_PART_BUTTONS);
+      for (let i = 0; i < shownChunks; i++) {
         const slice = allFiles.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
         const btn = document.createElement("button");
         btn.className = "primary";
@@ -485,6 +554,13 @@ function renderStaticGrids() {
           " (" + (i * CHUNK_SIZE + 1) + "–" + (i * CHUNK_SIZE + slice.length) + ")";
         btn.onclick = () => sendFiles(slice, loadConfig().NAME + " Part " + (i + 1) + "/" + totalChunks);
         fragment.appendChild(btn);
+      }
+      if (totalChunks > shownChunks) {
+        const notice = document.createElement("div");
+        notice.className = "render-cap-notice";
+        notice.setAttribute("style", "grid-column:span 2;font-size:11px;color:#a1a1aa;padding:4px 0;");
+        notice.textContent = `Menampilkan ${shownChunks} dari ${totalChunks} part. Gunakan pencarian / kategori untuk lainnya.`;
+        fragment.appendChild(notice);
       }
     }
     batchGrid.replaceChildren(fragment);
@@ -496,7 +572,7 @@ function renderStaticGrids() {
       const btn = document.createElement("button");
       btn.textContent = entry.label;
       btn.title = entry.label;
-      btn.onclick = () => sendFiles(entry.files, `${entry.key}`);
+      btn.onclick = () => sendFilesChunked(entry.files, `${entry.key}`);
       fragment.appendChild(btn);
     });
     catGrid.replaceChildren(fragment);
@@ -529,6 +605,12 @@ function renderFileList(filterText = "") {
     return;
   }
 
+  let totalMatches = 0;
+  for (const entry of renderCache.entries) {
+    if (!q) totalMatches += entry.files.length;
+    else for (const lf of entry.lowerFiles) if (lf.includes(q)) totalMatches++;
+  }
+
   renderCache.entries.forEach((entry) => {
     const originalFiles = entry.files;
     let matchCount = originalFiles.length;
@@ -539,6 +621,7 @@ function renderFileList(filterText = "") {
       }
     }
     if (matchCount === 0) return;
+    if (shown >= MAX_RENDERED_FILES) return;
 
     const header = document.createElement("div");
     header.className = "cat-header";
@@ -546,6 +629,7 @@ function renderFileList(filterText = "") {
     fragment.appendChild(header);
 
     for (let i = 0; i < originalFiles.length; i++) {
+      if (shown >= MAX_RENDERED_FILES) break;
       const file = originalFiles[i];
       if (q && !entry.lowerFiles[i].includes(q)) continue;
       const btn = document.createElement("button");
@@ -557,6 +641,13 @@ function renderFileList(filterText = "") {
       shown++;
     }
   });
+  if (totalMatches > shown) {
+    const notice = document.createElement("div");
+    notice.className = "render-cap-notice";
+    notice.setAttribute("style", "padding:8px 10px;font-size:11px;color:#a1a1aa;text-align:center;");
+    notice.textContent = `Menampilkan ${shown} dari ${totalMatches} file. Persempit pencarian untuk melihat lainnya.`;
+    fragment.appendChild(notice);
+  }
 
   if (shown === 0) {
     const empty = document.createElement("div");
@@ -568,8 +659,8 @@ function renderFileList(filterText = "") {
   }
 }
 
-function renderDynamicUi(filterText = "") {
-  renderStaticGrids();
+function renderDynamicUi(filterText = "", catsOverride) {
+  renderStaticGrids(catsOverride);
   renderFileList(filterText);
 }
 
@@ -595,7 +686,8 @@ function normalizeTreePaths(rawPaths) {
     const path = String(raw || "").replace(/^\/+/, "");
     if (!path || seen.has(path)) continue;
     const parts = path.split("/");
-    if (parts.some((seg) => seg.startsWith("."))) continue;
+    // Drop dot-segments (.env, .git) except .github, whose workflows are useful AI context.
+    if (parts.some((seg) => seg.startsWith(".") && seg !== ".github")) continue;
     if (SKIP_EXT.test(path)) continue;
     seen.add(path);
     files.push(path);
@@ -625,6 +717,7 @@ async function fetchTreeFromCdn(owner, repo, ref, signal) {
 async function fetchTreeFromApi(owner, repo, ref) {
   const keys = treeCacheKeys(owner, repo, ref);
   const cachedEtag = localStorage.getItem(keys.etag);
+  // Trees API takes ref as one path segment, so slash branches are %2F-encoded here; CDN/ungh use encodeRef (per-segment) instead.
   const res = await fetchWithTimeout(`${API_BASE}/repos/${owner}/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`, {
     headers: getGhHeaders(cachedEtag ? { "If-None-Match": cachedEtag } : {})
   });
@@ -653,11 +746,9 @@ async function fetchTreeFromApi(owner, repo, ref) {
 
   const data = await res.json();
   const paths = (data.tree || []).filter((item) => item.type === "blob").map((item) => item.path);
-  try {
-    const etag = res.headers.get("etag");
-    if (etag) localStorage.setItem(keys.etag, etag);
-    localStorage.setItem(keys.paths, JSON.stringify(paths));
-  } catch {}
+  const etag = res.headers.get("etag");
+  if (etag) safeSetItem(keys.etag, etag);
+  safeSetItem(keys.paths, JSON.stringify(paths));
   return paths;
 }
 
@@ -708,14 +799,28 @@ async function detectDefaultBranch(owner, repo) {
     }
   } catch {}
   try {
-    const res = await fetchWithTimeout(`https://github.com/${owner}/${repo}`, { headers: { Accept: "text/html" } }, 8000);
+    const res = await fetchWithTimeout(`${API_BASE}/repos/${owner}/${repo}`, { headers: getGhHeaders() });
     if (!res.ok) return "";
-    const html = await res.text();
-    const match = html.match(/"refInfo":\{"name":"([^"]+)"/) || html.match(/"defaultBranch":"([^"]+)"/);
-    return match ? match[1] : "";
+    const data = await res.json();
+    return data?.default_branch || "";
   } catch {
     return "";
   }
+}
+
+async function resolveRefFromPathSegments(owner, repo, segments) {
+  const decoded = segments.map((seg) => { try { return decodeURIComponent(seg); } catch { return seg; } });
+  if (decoded.length <= 1) return decoded.at(0) || "";
+  // GitHub tree/blob URLs do not delimit branch vs path (e.g. /tree/feature/x/src).
+  // Probe candidates longest-first via branches API; fall back to first segment.
+  for (let end = decoded.length; end >= 2; end--) {
+    const candidate = decoded.slice(0, end).join("/");
+    try {
+      const res = await fetchWithTimeout(`${API_BASE}/repos/${owner}/${repo}/branches/${encodeURIComponent(candidate)}`, { headers: getGhHeaders() });
+      if (res.ok) return candidate;
+    } catch {}
+  }
+  return decoded.at(0);
 }
 
 async function autoDetectFromActiveTab(silent = false) {
@@ -756,7 +861,7 @@ async function autoDetectFromActiveTab(silent = false) {
   let branch = "";
 
   if ((segs.at(2) === "tree" || segs.at(2) === "blob") && segs.at(3)) {
-    branch = decodeURIComponent(segs.at(3));
+    branch = await resolveRefFromPathSegments(owner, repo, segs.slice(3));
   } else if (prev.NAME === owner && prev.PROJECT === repo && prev.BRANCH) {
     branch = prev.BRANCH;
   } else {
@@ -816,12 +921,10 @@ async function fetchProjectStructure() {
     if (!isCurrentRequest()) return;
 
     const dynamicCats = groupFilesByCategory(files);
-    if (repoKey) {
-      localStorage.setItem(repoKey, JSON.stringify(dynamicCats));
-    }
-    localStorage.setItem(TREE_CACHE_KEY, JSON.stringify(dynamicCats));
+    renderDynamicUi(document.getElementById("searchFile")?.value || "", dynamicCats);
+    if (repoKey) safeSetItem(repoKey, JSON.stringify(dynamicCats));
+    safeSetItem(TREE_CACHE_KEY, JSON.stringify(dynamicCats));
     setSourceBadge(source);
-    renderDynamicUi(document.getElementById("searchFile")?.value || "");
     const via = { cdn: "jsDelivr, tanpa kuota API", ungh: "ungh.cc, tanpa kuota API", api: "GitHub API" }[source] || source;
     if (st) st.textContent = `Sukses memuat ${files.length} file (${via}).`;
   } catch (err) {
@@ -858,18 +961,9 @@ function initExtension() {
         if (parsed) {
           next.NAME = parsed.owner;
           next.PROJECT = parsed.repo;
-          const nEl = document.getElementById("cfgName");
-          const pEl = document.getElementById("cfgProject");
-          if (nEl) nEl.value = next.NAME;
-          if (pEl) pEl.value = next.PROJECT;
         }
       }
-      if (key === "REPO_URL" || key === "BRANCH") {
-        const rawBase = next.REPO_URL.replace(/\/+$/, "").replace("https://github.com", "https://raw.githubusercontent.com");
-        if (rawBase && next.BRANCH) {
-          next.BLOB_BASE = `${rawBase}/refs/heads/${next.BRANCH}`;
-        }
-      }
+      // BLOB_BASE is derived centrally in syncDerivedFields (called by saveConfig).
       saveConfig(next);
     });
   });
@@ -891,7 +985,7 @@ function initExtension() {
     fetchRequestSeq++;
     const prevCfg = loadConfig();
     localStorage.removeItem(CFG_KEY);
-    localStorage.removeItem(TREE_CACHE_KEY);
+    purgeTreeCaches();
 
     const fresh = loadConfig();
     // Keep last-used repo so Fetch works immediately after reset
@@ -929,7 +1023,11 @@ function initExtension() {
   });
 
   const searchInput = document.getElementById("searchFile");
-  searchInput?.addEventListener("input", () => renderFileList(searchInput.value));
+  let searchTimer = null;
+  searchInput?.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => renderFileList(searchInput.value), SEARCH_DEBOUNCE_MS);
+  });
   document.getElementById("btnClearSearch")?.addEventListener("click", () => {
     if (searchInput) { searchInput.value = ""; searchInput.focus(); }
     renderFileList("");
