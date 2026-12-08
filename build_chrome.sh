@@ -13,7 +13,7 @@ mf = json.loads(pathlib.Path("manifest.json").read_text(encoding="utf-8"))
 mf.pop("browser_specific_settings", None)
 (out / "manifest.json").write_text(json.dumps(mf, indent=2) + "\n", encoding="utf-8")
 
-for f in ["popup.html", "popup.js"]:
+for f in ["popup.html", "lib-config.js", "lib-fetch.js", "lib-google.js", "lib-render.js", "popup.js"]:
     shutil.copy2(f, out / f)
 '
 

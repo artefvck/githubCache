@@ -4,8 +4,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const popupSource = fs
-  .readFileSync(path.join(__dirname, "..", "popup.js"), "utf8")
+const popupSource = ["lib-config.js", "lib-fetch.js", "lib-google.js", "lib-render.js", "popup.js"]
+  .map((f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8"))
+  .join("\n")
   .replace(/\ninitExtension\(\);\s*$/, "\n");
 
 const TREE_CACHE_KEY = "ext_dynamic_categories";

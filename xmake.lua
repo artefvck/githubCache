@@ -28,9 +28,9 @@ target("githubCache")
 
         os.cp(out .. "/githubCacheHandler", appex_contents .. "/MacOS/githubCacheHandler")
         os.cp("extension/Info.plist", appex_contents .. "/Info.plist")
-        os.cp("popup.js", appex_contents .. "/Resources/")
-        os.cp("popup.html", appex_contents .. "/Resources/")
-        os.cp("manifest.json", appex_contents .. "/Resources/")
+        for _, f in ipairs({"popup.html", "lib-config.js", "lib-fetch.js", "lib-google.js", "lib-render.js", "popup.js", "manifest.json"}) do
+            os.cp(f, appex_contents .. "/Resources/")
+        end
 
         os.execv("xattr", {"-cr", app})
         os.execv("codesign", {"--force", "--sign", "-", "--entitlements", "extension/ext.entitlements", appex})

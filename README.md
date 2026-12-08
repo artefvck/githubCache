@@ -63,7 +63,11 @@ githubCache/
 ├── extension/            # Handler Safari Web Extension (Objective-C)
 ├── manifest.json         # Konfigurasi WebExtension Manifest V3 (sumber; build scripts menyalin versi per-browser)
 ├── popup.html            # Antarmuka popup ekstensi
-├── popup.js              # Logika GitHub API, batching, dan injeksi DOM
+├── popup.js              # Entry point popup: auto-detect repo, fetch struktur, inisialisasi UI
+├── lib-config.js         # Konstanta, konfigurasi, cache localStorage (quota-safe)
+├── lib-fetch.js          # Fetch struktur repo (jsDelivr / ungh / GitHub API)
+├── lib-google.js         # Injeksi pesan ke tab Google / Gemini
+├── lib-render.js         # Render daftar file, Part & kategori
 ├── tests/                # node --test (npm test)
 ├── build_chrome.sh       # Folder build bersih untuk Chrome/Chromium
 ├── build_firefox.sh      # Paket Firefox (.zip), manifest sumber tidak diubah

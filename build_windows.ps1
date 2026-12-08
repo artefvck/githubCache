@@ -18,7 +18,7 @@ if ($ManifestChrome.PSObject.Properties["browser_specific_settings"]) {
 $ChromeManifestJson = ($ManifestChrome | ConvertTo-Json -Depth 10) + "`n"
 [System.IO.File]::WriteAllText((Join-Path (Resolve-Path $ChromeDir) "manifest.json"), $ChromeManifestJson, $Utf8NoBom)
 
-foreach ($File in @("popup.html", "popup.js")) {
+foreach ($File in @("popup.html", "lib-config.js", "lib-fetch.js", "lib-google.js", "lib-render.js", "popup.js")) {
     Copy-Item -Force -Path $File -Destination (Join-Path $ChromeDir $File)
 }
 
@@ -46,7 +46,7 @@ if (-not $ManifestFx.PSObject.Properties["browser_specific_settings"]) {
 $FxManifestJson = ($ManifestFx | ConvertTo-Json -Depth 10) + "`n"
 [System.IO.File]::WriteAllText((Join-Path (Resolve-Path $FirefoxStage) "manifest.json"), $FxManifestJson, $Utf8NoBom)
 
-foreach ($File in @("popup.html", "popup.js")) {
+foreach ($File in @("popup.html", "lib-config.js", "lib-fetch.js", "lib-google.js", "lib-render.js", "popup.js")) {
     Copy-Item -Force -Path $File -Destination (Join-Path $FirefoxStage $File)
 }
 

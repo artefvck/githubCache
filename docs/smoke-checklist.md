@@ -77,7 +77,7 @@ Use `https://github.com/torvalds/linux`.
 |---|---|---|---|---|---|
 | Chrome for Testing 157.0.8103.78 (Chromium, CDP) | ☑ | ☑ | ☑ | ☑ | Signed-out Google AI Mode; see Notes |
 | Firefox ______ | — | — | — | — | Not run: no Firefox binary installed locally |
-| Safari ______ | — | — | — | — | Not run: needs Xcode build + GUI session |
+| Safari (live GUI session via AX) | ☑ | ☑ | ☑ | ☑ | Clean rebuild + restart verified; slash/linux in Safari skipped by owner (Chromium-proven); search/Reset unit-covered only |
 
 Notes (2026-12-08, CDP-driven Chrome for Testing 157.0.8103.78, fresh profile, signed-out Google AI Mode):
 - Auto-detect also runs on popup load (same handler as the button): `cfgRepoUrl`/branch filled for octocat/Hello-World (`master`) without clicking.
@@ -89,3 +89,6 @@ Notes (2026-12-08, CDP-driven Chrome for Testing 157.0.8103.78, fresh profile, s
 - Uncovered (unit-test coverage only, 36/36): search typing/debounce in the real popup, Reset button click, `/blob/` slash URL (real-tested via `/tree/`).
 - Driver race found (not an extension bug): auto-detect snapshots `tabs.query` once, so a GitHub tab still at `about:blank` during navigation is missed; irrelevant for a toolbar popup opened on a loaded tab.
 - Google AI input mounts asynchronously after the answer streams; the injector finds it whenever the user clicks, so probe timing only.
+- Safari live session (AX-driven, clean rebuild + Safari restart): popup loads the split bundle, auto-detect filled octocat/Hello-World (`master`) on open; earlier same-day session verified Fetch (`Sukses` via jsDelivr), insert after a typed draft (draft preserved), Auto-Send toggled 0→1 and status `Terkirim` with the Google tab submitting. Safari awaits `executeScript` promises like Chromium.
+- Safari skipped by owner: slash-branch resolve and torvalds/linux caps inside Safari (both Chromium-proven: `BV/1.114`, 67,209 files capped 500/250).
+- Refactor: `popup.js` (1,059 lines) split into `lib-config.js` / `lib-fetch.js` / `lib-google.js` / `lib-render.js` + 234-line entry `popup.js`; Safari appex, Chrome folder and Firefox zip all verified to contain the 5 JS files; Chromium CDP regression (driver1) re-passed after the refactor; `npm run check` + 36/36 tests.
