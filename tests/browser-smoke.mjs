@@ -137,15 +137,15 @@ try {
   check(branch === "master", `popup auto-detect branch=master (got "${branch}")`);
 
   await ev(pop.sessionId, "(()=>{document.getElementById('btnFetchRepo').click();return true})()");
-  const stFetch = await waitFor(pop.sessionId, "document.getElementById('status')?.textContent||''", (v) => /Sukses|Gagal/.test(v), "fetch", 120);
-  check(/Sukses/.test(stFetch), `fetch succeeds (${stFetch})`);
+  const stFetch = await waitFor(pop.sessionId, "document.getElementById('status')?.textContent||''", (v) => /Sukses|Loaded|Gagal|failed/.test(v), "fetch", 120);
+  check(/Sukses|Loaded/.test(stFetch), `fetch succeeds (${stFetch})`);
   const items = await ev(pop.sessionId, "document.querySelectorAll('.file-item').length");
   check(items >= 1, `file list populated (${items} items)`);
 
   const prev = stFetch;
   await ev(pop.sessionId, "(()=>{document.querySelector('.file-item')?.click();return true})()");
-  const stCopy = await waitFor(pop.sessionId, "document.getElementById('status')?.textContent||''", (v) => v !== prev && /Disalin/.test(v), "clipboard fallback", 60);
-  check(/Disalin ke clipboard/.test(stCopy), `no Google tab falls back to clipboard (${stCopy})`);
+  const stCopy = await waitFor(pop.sessionId, "document.getElementById('status')?.textContent||''", (v) => v !== prev && /Disalin|Copied/.test(v), "clipboard fallback", 60);
+  check(/Disalin ke clipboard|Copied to clipboard/.test(stCopy), `no Google tab falls back to clipboard (${stCopy})`);
 
   // Search filter (debounced input) hides non-matching files; clear restores.
   await ev(pop.sessionId, "(()=>{document.getElementById('searchFile').focus();return true})()");
@@ -169,7 +169,7 @@ try {
   const tokAfter = await ev(pop.sessionId, "document.getElementById('cfgToken').value");
   check(tokAfter === "", "Reset Default clears the token field");
   const stReset = await ev(pop.sessionId, "document.getElementById('status')?.textContent||''");
-  check(stReset.includes("Konfigurasi direset"), `reset status shown (${stReset})`);
+  check(stReset.includes("Konfigurasi direset") || stReset.includes("Configuration reset"), `reset status shown (${stReset})`);
 } catch (e) {
   check(false, "smoke crashed: " + (e && e.stack || e));
 } finally {

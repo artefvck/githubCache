@@ -809,3 +809,13 @@ test("Pengiriman dropdown summary reflects option toggles (#dropdown)", async ()
   handlers.change();
   assert.equal(summary.textContent, "Auto-Send");
 });
+
+test("i18n defaults to id and honors stored en (#i18n)", () => {
+  const ctx = makeContext();
+  assert.equal(ctx.getLang(), "id");
+  assert.equal(ctx.t("fetchStruct"), "Fetch Struktur");
+  ctx.localStorage.setItem("ext_lang", "en");
+  assert.equal(ctx.getLang(), "en");
+  assert.equal(ctx.t("fetchStruct"), "Fetch Structure");
+  assert.equal(ctx.t("fetchSuccess", { n: 3, via: "cdn" }), "Loaded 3 files (cdn).");
+});

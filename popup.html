@@ -138,41 +138,42 @@
   <div class="header">
     <h3 id="appTitle">Universal githubCache</h3>
     <div style="display:flex;gap:4px;align-items:center;">
-      <span id="sourceBadge" class="badge" title="Sumber struktur file">idle</span>
+      <span id="sourceBadge" class="badge" title="Sumber struktur file" data-i18n-title="sourceBadgeTitle">idle</span>
       <span id="branchBadge" class="badge">main</span>
     </div>
   </div>
 
   <div class="actions">
-    <button id="btnFetchRepo" type="button" class="primary">Fetch Struktur</button>
-    <button id="btnInitContext" type="button" class="context-btn">Kirim Konteks (Tanya AI)</button>
+    <button id="btnFetchRepo" type="button" class="primary" data-i18n="fetchStruct">Fetch Struktur</button>
+    <button id="btnInitContext" type="button" class="context-btn" data-i18n="sendContext">Kirim Konteks (Tanya AI)</button>
   </div>
 
 
   <details id="pengirimanDetails">
-    <summary>Pengiriman <span class="sum" id="pengirimanSummary">manual</span></summary>
+    <summary><span data-i18n="pengiriman">Pengiriman</span> <span class="sum" id="pengirimanSummary">manual</span></summary>
     <div class="cfg-body">
-      <label class="opt-row"><input type="checkbox" id="chkAutoSend" /><span>Auto-Send (langsung kirim pesan)</span></label>
-      <label class="opt-row"><input type="checkbox" id="chkAutoClose" /><span>Auto-Close (tutup popup setelah klik)</span></label>
-      <label class="opt-row"><input type="checkbox" id="chkCompact" /><span>Compact (hemat karakter untuk batch &gt; 1 file)</span></label>
+      <label class="opt-row"><input type="checkbox" id="chkAutoSend" /><span data-i18n="optAutoSend">Auto-Send (langsung kirim pesan)</span></label>
+      <label class="opt-row"><input type="checkbox" id="chkAutoClose" /><span data-i18n="optAutoClose">Auto-Close (tutup popup setelah klik)</span></label>
+      <label class="opt-row"><input type="checkbox" id="chkCompact" /><span data-i18n="optCompact">Compact (hemat karakter untuk batch &gt; 1 file)</span></label>
     </div>
   </details>
 
   <details id="cfgDetails">
-    <summary>Konfigurasi Project &amp; Repo</summary>
+    <summary data-i18n="configSummary">Konfigurasi Project &amp; Repo</summary>
     <div class="cfg-body">
+      <label class="field"><span data-i18n="langLabel">Bahasa</span><select id="cfgLang"><option value="id">Indonesia</option><option value="en">English</option></select></label>
       <label class="field">REPO_URL:<input id="cfgRepoUrl" type="text" /></label>
       <div class="cfg-row">
         <label class="field">BRANCH:<input id="cfgBranch" type="text" placeholder="main" /></label>
-        <label class="field" style="grid-column: span 2;">GITHUB_TOKEN (opsional):<input id="cfgToken" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_... / github_pat_..." /><span class="cfg-hint">Tersimpan apa adanya di localStorage ekstensi. Pakai fine-grained PAT read-only (Contents), atau kosongkan untuk repo publik.</span></label>
-        <label class="opt-row" style="grid-column: span 2;"><input type="checkbox" id="cfgTokenSession" /><span>Sesi ini saja, jangan simpan token permanen</span></label>
+        <label class="field" style="grid-column: span 2;"><span data-i18n="tokenOptional">GITHUB_TOKEN (opsional):</span><input id="cfgToken" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_... / github_pat_..." /><span class="cfg-hint" data-i18n="tokenHint">Tersimpan apa adanya di localStorage ekstensi. Pakai fine-grained PAT read-only (Contents), atau kosongkan untuk repo publik.</span></label>
+        <label class="opt-row" style="grid-column: span 2;"><input type="checkbox" id="cfgTokenSession" /><span data-i18n="tokenSession">Sesi ini saja, jangan simpan token permanen</span></label>
       </div>
-      <label class="field">KONTEKS KERJA (variabel: {REPO_URL}, {BLOB_BASE}, {NAME}, {PROJECT}, {BRANCH}):
+      <label class="field"><span data-i18n="contextLabel">KONTEKS KERJA (variabel: {REPO_URL}, {BLOB_BASE}, {NAME}, {PROJECT}, {BRANCH}):</span>
         <textarea id="cfgContextTpl" rows="5"></textarea>
       </label>
       <div class="cfg-row">
-        <button id="btnAutoDetect" type="button" style="grid-column: span 2; border-color: #2f6fed; color: #8ec0ff; font-weight: 600;">Auto-Detect dari Tab GitHub</button>
-        <button id="btnResetCfg" type="button" style="grid-column: span 2; border-color: #5a2530; color: #fda4af;">Reset Default</button>
+        <button id="btnAutoDetect" type="button" style="grid-column: span 2; border-color: #2f6fed; color: #8ec0ff; font-weight: 600;" data-i18n="autoDetect">Auto-Detect dari Tab GitHub</button>
+        <button id="btnResetCfg" type="button" style="grid-column: span 2; border-color: #5a2530; color: #fda4af;" data-i18n="resetDefault">Reset Default</button>
       </div>
     </div>
   </details>
@@ -186,13 +187,13 @@
   </details>
 
   <div class="search-wrap">
-    <input id="searchFile" type="text" aria-label="Cari file di repositori" placeholder="Cari file di repositori..." />
-    <button id="btnClearSearch" type="button" aria-label="Hapus pencarian">✕</button>
+    <input id="searchFile" type="text" aria-label="Cari file di repositori" data-i18n-aria="searchLabel" placeholder="Cari file di repositori..." data-i18n-ph="searchPh" />
+    <button id="btnClearSearch" type="button" aria-label="Hapus pencarian" data-i18n-aria="clearSearch">✕</button>
   </div>
 
   <div id="fileList" class="scroll-box"></div>
 
-  <div id="status" role="status" aria-live="polite">Siap.</div>
+  <div id="status" role="status" aria-live="polite" data-i18n="statusReady">Siap.</div>
   <script src="lib-config.js"></script>
   <script src="lib-fetch.js"></script>
   <script src="lib-google.js"></script>

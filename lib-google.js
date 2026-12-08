@@ -249,10 +249,10 @@ async function dispatchPayload(payload, statusTitle) {
   const { inserted, sent } = await syncToGoogleTab(payload, autoSend);
   setStatus(
     sent
-      ? `Terkirim: ${statusTitle}`
+      ? t("sentOk", { title: statusTitle })
       : inserted
-        ? `Disisipkan ke tab Google, belum terkirim (klik Kirim di tab tujuan): ${statusTitle}`
-        : `Disalin ke clipboard: ${statusTitle}`,
+        ? t("insertedOnly", { title: statusTitle })
+        : t("copiedClip", { title: statusTitle }),
     sent ? "success" : "info"
   );
   const autoClose = Boolean(document.getElementById("chkAutoClose")?.checked);

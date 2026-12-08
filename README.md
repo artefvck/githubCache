@@ -1,5 +1,7 @@
 # githubCache
 
+> 🇬🇧 English version: [README.en.md](README.en.md)
+
 Ekstensi browser lintas platform (**Safari macOS**, **Chrome / Chromium**, & **Firefox Linux/Desktop**) untuk mengambil struktur direktori repositori GitHub apa pun dan menyuntikkan URL file mentah (`raw github`) secara terstruktur ke antarmuka Google AI / Gemini dalam satu klik.
 
 ## Fitur Utama
@@ -7,7 +9,7 @@ Ekstensi browser lintas platform (**Safari macOS**, **Chrome / Chromium**, & **F
 - **Auto-Detect Repositori**: Mendeteksi `REPO_URL` dan branch secara otomatis dari tab GitHub yang sedang terbuka.
 - **Batching Otomatis (Maks. 10 File)**: Membagi seluruh file repositori ke dalam paket `Part 1/N`, `Part 2/N`, serta pengelompokan otomatis berdasarkan folder/kategori.
 - **Konteks Kerja Dinamis**: Template *prompt* awal dapat diedit langsung dari UI ekstensi dengan variabel otomatis (`{REPO_URL}`, `{BLOB_BASE}`, `{NAME}`, `{PROJECT}`, `{BRANCH}`).
-- **Auto-Send & Compact Mode**: Mendukung pengiriman pesan otomatis ke kotak input AI serta mode hemat karakter untuk pengiriman multi-file.
+- **Antarmuka Dwibahasa**: UI popup dalam Bahasa Indonesia atau English; bahasa default ikut bahasa browser, dapat diganti di Konfigurasi. Pilihan disimpan.
 - **Bebas Rate Limit GitHub API**: Struktur file repo publik diambil lewat jsDelivr Data API, lalu ungh.cc (keduanya 0 kuota GitHub API). GitHub API hanya dipakai sebagai cadangan terakhir, atau sebagai sumber utama bila `GITHUB_TOKEN` diisi (5.000 req/jam + cache ETag).
 
 > Repo privat? Isi `GITHUB_TOKEN` di Konfigurasi. Centang "Sesi ini saja" bila token tidak boleh tersimpan permanen (token hanya hidup di sesi popup ini). Tanpa token, kuota `api.github.com` hanya 60 req/jam per IP tetapi hampir tidak pernah tersentuh karena dua sumber gratis di atas menangani repo publik (termasuk repo besar seperti `torvalds/linux`).

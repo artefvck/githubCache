@@ -99,7 +99,7 @@ function renderStaticGrids(catsOverride) {
         "style",
         "grid-column:span 2;font-size:11px;color:#a1a1aa;padding:4px 0;"
       );
-      empty.innerHTML = "Klik <b>Fetch Struktur</b> di Konfigurasi untuk memuat Part &amp; Kategori.";
+      empty.innerHTML = t("emptyPartsHtml");
       fragment.appendChild(empty);
     } else {
       const shownChunks = Math.min(totalChunks, MAX_PART_BUTTONS);
@@ -117,7 +117,7 @@ function renderStaticGrids(catsOverride) {
         const notice = document.createElement("div");
         notice.className = "render-cap-notice";
         notice.setAttribute("style", "grid-column:span 2;font-size:11px;color:#a1a1aa;padding:4px 0;");
-        notice.textContent = `Menampilkan ${shownChunks} dari ${totalChunks} part. Gunakan pencarian / kategori untuk lainnya.`;
+        notice.textContent = t("capParts", { shown: shownChunks, total: totalChunks });
         fragment.appendChild(notice);
       }
     }
@@ -150,13 +150,13 @@ function renderFileList(filterText = "") {
   if (renderCache.entries.length === 0) {
     const empty = document.createElement("div");
     empty.setAttribute("style", "padding:10px;font-size:11px;color:#a1a1aa;text-align:center;");
-    empty.append("Belum ada struktur proyek. Buka ");
+    empty.append(t("emptyIntro"));
     const b1 = document.createElement("b");
-    b1.textContent = "Konfigurasi";
+    b1.textContent = t("emptyConfig");
     empty.appendChild(b1);
-    empty.append(" di atas lalu klik ");
+    empty.append(t("emptyMid"));
     const b2 = document.createElement("b");
-    b2.textContent = "Fetch Struktur Proyek";
+    b2.textContent = t("emptyFetch");
     empty.appendChild(b2);
     empty.append(".");
     box.replaceChildren(empty);
@@ -203,14 +203,14 @@ function renderFileList(filterText = "") {
     const notice = document.createElement("div");
     notice.className = "render-cap-notice";
     notice.setAttribute("style", "padding:8px 10px;font-size:11px;color:#a1a1aa;text-align:center;");
-    notice.textContent = `Menampilkan ${shown} dari ${totalMatches} file. Persempit pencarian untuk melihat lainnya.`;
+    notice.textContent = t("capFiles", { shown, total: totalMatches });
     fragment.appendChild(notice);
   }
 
   if (shown === 0) {
     const empty = document.createElement("div");
     empty.setAttribute("style", "padding:10px;font-size:11px;color:#a1a1aa;text-align:center;");
-    empty.textContent = `Tidak ada file cocok dengan "${rawFilter}"`;
+    empty.textContent = t("noMatch", { q: rawFilter });
     box.replaceChildren(empty);
   } else {
     box.replaceChildren(fragment);
