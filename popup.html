@@ -4,39 +4,133 @@
   <meta charset="UTF-8" />
   <title>Universal GitHub githubCache</title>
   <style>
+    :root {
+      --bg: #0b0c10;
+      --surface: #14151c;
+      --surface-2: #1b1c26;
+      --border: #2a2c3a;
+      --border-soft: #22232f;
+      --text: #e8e9f0;
+      --muted: #8f91a3;
+      --accent: #5aa2ff;
+      --accent-2: #2f6fed;
+      --radius: 10px;
+    }
     * { box-sizing: border-box; }
-    body { font-family: system-ui, -apple-system, sans-serif; width: 350px; margin: 0; padding: 12px; background: #18181b; color: #f4f4f5; }
-    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-    h3 { margin: 0; font-size: 14px; color: #38bdf8; }
-    .badge { font-size: 10px; padding: 2px 6px; border-radius: 4px; background: #27272a; color: #a1a1aa; border: 1px solid #3f3f46; font-family: ui-monospace, monospace; }
-    details { margin-bottom: 10px; background: #09090b; border: 1px solid #3f3f46; border-radius: 6px; padding: 6px 8px; }
-    summary { font-size: 12px; font-weight: 600; color: #38bdf8; cursor: pointer; user-select: none; }
-    .cfg-body { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+    html { color-scheme: dark; }
+    body {
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      width: 368px;
+      margin: 0;
+      padding: 10px 11px 12px;
+      background: radial-gradient(120% 90% at 50% -10%, #1a2030 0%, var(--bg) 55%) fixed;
+      color: var(--text);
+      font-size: 12px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; padding: 0 2px; }
+    h3 {
+      margin: 0; font-size: 13px; font-weight: 650; letter-spacing: -0.01em;
+      background: linear-gradient(90deg, #e0ecff, #93c5fd);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .badge {
+      font-size: 9.5px; line-height: 1; padding: 3px 7px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04); color: var(--muted);
+      border: 1px solid var(--border-soft);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      white-space: nowrap; flex: 0 0 auto;
+    }
+    details {
+      margin-bottom: 8px; background: var(--surface);
+      border: 1px solid var(--border-soft); border-radius: var(--radius);
+      padding: 7px 9px;
+    }
+    summary { font-size: 11.5px; font-weight: 600; color: var(--accent); cursor: pointer; user-select: none; }
+    summary::marker { color: var(--muted); }
+    details[open] > summary { margin-bottom: 1px; }
+    .cfg-body { display: flex; flex-direction: column; gap: 7px; margin-top: 7px; }
     .cfg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-    label.field { font-size: 11px; color: #a1a1aa; display: block; }
-    input[type="text"], select, textarea { width: 100%; margin-top: 2px; padding: 5px 6px; background: #18181b; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 4px; font-size: 11px; font-family: ui-monospace, monospace; outline: none; }
-    input[type="text"]:focus, select:focus, textarea:focus { border-color: #38bdf8; }
-    .branch-wrap { display: flex; gap: 4px; align-items: center; margin-top: 2px; }
-    .branch-wrap select, .branch-wrap input { margin-top: 0; }
-    textarea { resize: vertical; min-height: 78px; line-height: 1.35; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
-    button { background: #27272a; color: #f4f4f5; border: 1px solid #3f3f46; border-radius: 6px; padding: 6px 8px; font-size: 11.5px; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    button:hover { background: #3f3f46; border-color: #38bdf8; }
-    button.primary { background: #0284c7; border-color: #0369a1; font-weight: 600; text-align: center; }
-    button.primary:hover { background: #0369a1; }
-    button.context-btn { background: #065f46; border-color: #059669; color: #ecfdf5; font-weight: 600; text-align: center; width: 100%; margin-bottom: 6px; }
-    button.context-btn:hover { background: #047857; border-color: #34d399; }
-    .search-wrap { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
-    .search-wrap input { margin-top: 0; background: #09090b; padding: 6px 8px; font-size: 12px; }
-    .scroll-box { margin-top: 6px; max-height: 185px; overflow-y: auto; border: 1px solid #3f3f46; border-radius: 6px; background: #09090b; padding: 6px; }
-    .cat-header { font-size: 11px; font-weight: 700; color: #38bdf8; padding: 4px 4px 2px; margin-top: 4px; border-bottom: 1px solid #27272a; position: sticky; top: -6px; background: #09090b; }
+    label.field {
+      font-size: 9.5px; font-weight: 650; letter-spacing: 0.03em; text-transform: uppercase;
+      color: var(--muted); display: block;
+    }
+    input[type="text"], input[type="password"], select, textarea {
+      width: 100%; margin-top: 3px; padding: 5px 7px;
+      background: #0e0f15; color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px;
+      font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      outline: none; transition: border-color 0.12s, box-shadow 0.12s;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent-2);
+      box-shadow: 0 0 0 2px rgba(90, 162, 255, 0.16);
+    }
+    textarea { resize: vertical; min-height: 72px; line-height: 1.4; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 5px; }
+    button {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 7px;
+      padding: 6px 8px; font-size: 11px; font-weight: 500; font-family: inherit;
+      cursor: pointer; text-align: center;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      transition: background 0.12s, border-color 0.12s, transform 0.06s;
+    }
+    button:hover { background: #222431; border-color: #3a3d52; }
+    button:active { transform: translateY(1px); }
+    button.primary {
+      background: linear-gradient(180deg, #3b82f6, #2563eb);
+      border-color: #1d4ed8; color: #fff; font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 12px rgba(37, 99, 235, 0.22);
+    }
+    button.primary:hover { background: linear-gradient(180deg, #4f8ff8, #2f6fed); border-color: #2563eb; }
+    button.context-btn {
+      width: 100%; margin-bottom: 0;
+      background: linear-gradient(180deg, #2f9e6e, #1f7a54);
+      border-color: #196347; color: #f0fff8; font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+    button.context-btn:hover { background: linear-gradient(180deg, #37b27d, #268a5f); border-color: #1f7a54; }
+    .search-wrap { display: flex; gap: 5px; margin-top: 2px; align-items: stretch; }
+    .search-wrap input { margin-top: 0; background: var(--surface); padding: 7px 9px; font-size: 11.5px; }
+    .search-wrap button { flex: 0 0 auto; padding: 0 9px; }
+    .scroll-box {
+      margin-top: 6px; max-height: 205px; overflow-y: auto;
+      border: 1px solid var(--border-soft); border-radius: var(--radius);
+      background: var(--surface); padding: 5px;
+      scrollbar-width: thin; scrollbar-color: #3a3d52 transparent;
+    }
+    .scroll-box::-webkit-scrollbar { width: 8px; }
+    .scroll-box::-webkit-scrollbar-thumb { background: #33364a; border-radius: 999px; border: 2px solid var(--surface); }
+    .cat-header {
+      font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+      color: var(--accent); padding: 5px 5px 3px; margin-top: 4px;
+      border-bottom: 1px solid var(--border-soft);
+      position: sticky; top: -5px; background: var(--surface); z-index: 1;
+    }
     .cat-header:first-child { margin-top: 0; }
-    .file-item { display: block; width: 100%; border: none; background: transparent; color: #d4d4d8; padding: 4px 6px; font-size: 11px; font-family: ui-monospace, monospace; border-radius: 4px; }
-    .file-item:hover { background: #27272a; color: #ffffff; }
-    .options { margin-top: 8px; padding-top: 8px; border-top: 1px solid #27272a; display: flex; flex-direction: column; gap: 5px; }
-    .opt-row { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #e4e4e7; cursor: pointer; user-select: none; }
-    .opt-row input[type="checkbox"] { accent-color: #0284c7; width: 14px; height: 14px; cursor: pointer; margin: 0; }
-    #status { margin-top: 8px; font-size: 11px; color: #38bdf8; min-height: 15px; word-break: break-word; }
+    .file-item {
+      display: block; width: 100%; border: none; background: transparent;
+      color: #cfd2de; padding: 3.5px 6px; font-size: 10.5px; text-align: left;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      border-radius: 5px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .file-item:hover { background: var(--surface-2); color: #fff; }
+    .options {
+      margin-top: 8px; padding: 8px 2px 0; border-top: 1px solid var(--border-soft);
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .opt-row { display: flex; align-items: center; gap: 7px; font-size: 11px; color: #c9ccda; cursor: pointer; user-select: none; }
+    .opt-row input[type="checkbox"] { accent-color: var(--accent-2); width: 13px; height: 13px; cursor: pointer; margin: 0; }
+    #status {
+      margin-top: 8px; padding: 6px 8px; border-radius: 7px;
+      background: rgba(90, 162, 255, 0.06); border: 1px solid rgba(90, 162, 255, 0.12);
+      font-size: 10.5px; line-height: 1.4; color: #9dbcf2;
+      min-height: 16px; word-break: break-word;
+    }
   </style>
 </head>
 <body>
@@ -54,16 +148,16 @@
       <label class="field">REPO_URL:<input id="cfgRepoUrl" type="text" /></label>
       <div class="cfg-row">
         <label class="field">BRANCH:<input id="cfgBranch" type="text" placeholder="main" /></label>
-        <label class="field">GITHUB_TOKEN (Opsional, 5000/jam):<input id="cfgToken" type="password" placeholder="ghp_... / github_pat_..." style="width:100%;margin-top:2px;padding:5px 6px;background:#18181b;color:#f4f4f5;border:1px solid #3f3f46;border-radius:4px;font-size:11px;font-family:ui-monospace,monospace;" /></label>
+        <label class="field">GITHUB_TOKEN (opsional):<input id="cfgToken" type="password" placeholder="ghp_... / github_pat_..." /></label>
       </div>
       <label class="field">KONTEKS KERJA (variabel: {REPO_URL}, {BLOB_BASE}, {NAME}, {PROJECT}, {BRANCH}):
         <textarea id="cfgContextTpl" rows="5"></textarea>
       </label>
       <div class="cfg-row">
-        <button id="btnAutoDetect" type="button" style="grid-column: span 2; text-align: center; border-color: #0284c7; color: #38bdf8; font-weight: 600;">🔍 Auto-Detect dari Tab GitHub</button>
+        <button id="btnAutoDetect" type="button" style="grid-column: span 2; border-color: #2f6fed; color: #8ec0ff; font-weight: 600;">🔍 Auto-Detect dari Tab GitHub</button>
         <button id="btnFetchRepo" type="button" class="primary">🔄 Fetch Struktur</button>
-        <button id="btnResetCfg" type="button" style="text-align: center; border-color: #991b1b; color: #fca5a5;">↺ Reset Default</button>
-        <button id="btnInitContext" type="button" class="context-btn" style="grid-column: span 2; margin-bottom: 0;">💬 Kirim Konteks (Tanya AI)</button>
+        <button id="btnResetCfg" type="button" style="border-color: #5a2530; color: #fda4af;">↺ Reset Default</button>
+        <button id="btnInitContext" type="button" class="context-btn" style="grid-column: span 2;">💬 Kirim Konteks (Tanya AI)</button>
       </div>
     </div>
   </details>
@@ -78,7 +172,7 @@
 
   <div class="search-wrap">
     <input id="searchFile" type="text" placeholder="Cari file di repositori..." />
-    <button id="btnClearSearch" type="button" style="flex:0 0 auto; padding:6px 8px;">✕</button>
+    <button id="btnClearSearch" type="button">✕</button>
   </div>
 
   <div id="fileList" class="scroll-box"></div>

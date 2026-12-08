@@ -87,7 +87,11 @@ function saveConfig(cfg) {
   localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
   const titleEl = document.getElementById("appTitle");
   const badgeEl = document.getElementById("branchBadge");
-  if (titleEl) titleEl.textContent = `${cfg.PROJECT || cfg.NAME || "GitHub"} githubCache`;
+  if (titleEl) {
+    titleEl.textContent =
+      cfg.NAME && cfg.PROJECT ? `${cfg.NAME}/${cfg.PROJECT}` : cfg.PROJECT || cfg.NAME || "Universal githubCache";
+    titleEl.title = cfg.REPO_URL || titleEl.textContent;
+  }
   if (badgeEl) badgeEl.textContent = cfg.BRANCH || "main";
 }
 
