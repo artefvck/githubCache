@@ -10,7 +10,7 @@ Ekstensi browser lintas platform (**Safari macOS**, **Chrome / Chromium**, & **F
 - **Auto-Send & Compact Mode**: Mendukung pengiriman pesan otomatis ke kotak input AI serta mode hemat karakter untuk pengiriman multi-file.
 - **Bebas Rate Limit GitHub API**: Struktur file repo publik diambil lewat jsDelivr Data API, lalu ungh.cc (keduanya 0 kuota GitHub API). GitHub API hanya dipakai sebagai cadangan terakhir, atau sebagai sumber utama bila `GITHUB_TOKEN` diisi (5.000 req/jam + cache ETag).
 
-> Repo privat? Isi `GITHUB_TOKEN` di Konfigurasi. Tanpa token, kuota `api.github.com` hanya 60 req/jam per IP tetapi hampir tidak pernah tersentuh karena dua sumber gratis di atas menangani repo publik (termasuk repo besar seperti `torvalds/linux`).
+> Repo privat? Isi `GITHUB_TOKEN` di Konfigurasi. Centang "Sesi ini saja" bila token tidak boleh tersimpan permanen (token hanya hidup di sesi popup ini). Tanpa token, kuota `api.github.com` hanya 60 req/jam per IP tetapi hampir tidak pernah tersentuh karena dua sumber gratis di atas menangani repo publik (termasuk repo besar seperti `torvalds/linux`).
 
 ---
 
@@ -39,7 +39,9 @@ Membutuhkan `xmake` dan Xcode Command Line Tools:
 
 Setelah build selesai:
 1. Buka **Safari → Settings → Extensions** (aktifkan *Develop → Allow Unsigned Extensions* jika diperlukan).
+   Catatan: "Allow Unsigned Extensions" reset setiap Safari diluncurkan ulang — aktifkan lagi di menu Develop bila tombol ekstensi hilang dari toolbar.
 2. Centang **githubCache** dan pilih **Always Allow on Every Website** agar injeksi ke tab Google AI berjalan lancar.
+Hasil build juga menghasilkan `build/githubCache-safari.dmg` (DMG drag-to-Applications: seret `githubCache.app` ke folder Applications) untuk distribusi.
 
 ### 3. Linux / Ubuntu (Firefox Reguler)
 
@@ -53,6 +55,16 @@ Arsip akan dihasilkan di `build/firefox/githubCache-firefox.zip`:
 - **Uji Coba Sementara**: Buka `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on...** → pilih `manifest.json`.
 - **Instalasi Permanen (Self-Distribution)**: Upload `build/firefox/githubCache-firefox.zip` ke **addons.mozilla.org (AMO Developer Hub)** dengan opsi **"On your own"** (*unlisted*), lalu pasang file `.xpi` hasil tanda tangan Mozilla melalui `about:addons` → **Install Add-on From File...**.
 
+
+## Pengembangan & Pengujian
+
+```bash
+npm run check          # pemeriksaan sintaks semua file JS
+npm test                # unit test (node --test)
+npm run smoke:browser   # smoke Chromium headless (perlu ./build_chrome.sh + Chromium; set CHROME_BIN bila perlu)
+```
+
+Hasil smoke per browser tercatat di `docs/smoke-checklist.md`.
 ---
 
 ## Struktur Proyek
