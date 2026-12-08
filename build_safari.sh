@@ -13,5 +13,11 @@ pluginkit -a "$APP_PATH/Contents/PlugIns/githubCacheHandler.appex"
 pluginkit -mAvvv -p com.apple.Safari.web-extension
 
 DMG_PATH="$ROOT/build/githubCache-safari.dmg"
-hdiutil create -volname "githubCache" -srcfolder "$APP_PATH" -ov -format UDZO "$DMG_PATH"
+DMG_STAGE="$ROOT/build/.dmg-staging"
+rm -rf "$DMG_STAGE"
+mkdir -p "$DMG_STAGE"
+ditto "$APP_PATH" "$DMG_STAGE/githubCache.app"
+ln -s /Applications "$DMG_STAGE/Applications"
+hdiutil create -volname "githubCache" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH"
+rm -rf "$DMG_STAGE"
 echo "DMG siap: $DMG_PATH"
