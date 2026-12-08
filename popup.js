@@ -2,6 +2,13 @@ const ext = typeof browser !== "undefined" ? browser : chrome;
 const TREE_CACHE_KEY = "ext_dynamic_categories";
 const CFG_KEY = "ext_repo_config";
 const CHUNK_SIZE = 10;
+const API_BASE = "https://api.github.com";
+const CDN_BASE = "https://data.jsdelivr.com/v1/packages/gh";
+const UNGH_BASE = "https://ungh.cc/repos";
+const ETAG_PREFIX = "ext_tree_etag";
+const PATHS_PREFIX = "ext_tree_paths";
+const GH_ACCEPT = "application/vnd.github+json";
+const GH_API_VERSION = "2022-11-28";
 
 const DEFAULT_CONTEXT_TPL = `REPO_URL: {REPO_URL}
 BLOB_BASE: {BLOB_BASE}
@@ -23,9 +30,9 @@ const DEFAULT_CFG = {
   CONTEXT_TPL: DEFAULT_CONTEXT_TPL
 };
 
-function getGhHeaders(cfg = loadConfig()) {
-  const headers = { Accept: "application/vnd.github+json" };
-  const tok = (cfg.TOKEN || "").trim();
+function getGhHeaders(extra = {}) {
+  const headers = { Accept: GH_ACCEPT, "X-GitHub-Api-Version": GH_API_VERSION, ...extra };
+  const tok = (loadConfig().TOKEN || "").trim();
   if (tok) headers.Authorization = `Bearer ${tok}`;
   return headers;
 }
@@ -34,11 +41,19 @@ function setSourceBadge(mode) {
   const el = document.getElementById("sourceBadge");
   if (!el) return;
   if (mode === "cache") {
-    el.textContent = "? cache";
+    el.textContent = "cache";
     el.style.color = "#34d399";
     el.style.borderColor = "#065f46";
+  } else if (mode === "cdn") {
+    el.textContent = "cdn";
+    el.style.color = "#a78bfa";
+    el.style.borderColor = "#5b21b6";
+  } else if (mode === "ungh") {
+    el.textContent = "ungh";
+    el.style.color = "#fbbf24";
+    el.style.borderColor = "#92400e";
   } else if (mode === "api") {
-    el.textContent = "?? api";
+    el.textContent = "api";
     el.style.color = "#38bdf8";
     el.style.borderColor = "#0369a1";
   } else {
@@ -482,32 +497,119 @@ function parseOwnerRepo(repoUrl) {
   return null;
 }
 
-async function fetchTreeNoQuery(owner, repo, treeRef) {
-  const apiHost = ["https://", "api.github.com", "repos"].join("/");
-  const url = `${apiHost}/${owner}/${repo}/git/trees/${encodeURIComponent(treeRef)}?recursive=1`;
+const SKIP_EXT = /\.(ttf|otf|woff2?|png|jpe?g|gif|ico|icns|exe|dll|so|dylib|bin|rom|pdf|zip)$/i;
 
-  const res = await fetch(url, { headers: getGhHeaders() });
-  if (!res.ok) {
-    const rem = res.headers.get("x-ratelimit-remaining");
-    if (res.status === 403 && rem === "0") {
-      throw new Error("Rate limit GitHub API habis (0 sisa). Isi GITHUB_TOKEN di Konfigurasi untuk 5000 req/jam.");
-    }
-    throw new Error("HTTP " + res.status + " pada Git Trees API");
-  }
-  const data = await res.json();
-
+function normalizeTreePaths(rawPaths) {
+  const seen = new Set();
   const files = [];
-  const items = data.tree || [];
-  const SKIP_EXT = /\.(ttf|otf|woff2?|png|jpe?g|gif|ico|icns|exe|dll|so|dylib|bin|rom|pdf|zip)$/i;
-  for (const item of items) {
-    if (item.type !== "blob") continue;
-    const parts = item.path.split("/");
+  for (const raw of rawPaths) {
+    const path = String(raw || "").replace(/^\/+/, "");
+    if (!path || seen.has(path)) continue;
+    const parts = path.split("/");
     if (parts.some((seg) => seg.startsWith("."))) continue;
-    if (!SKIP_EXT.test(item.path)) {
-      files.push(item.path);
-    }
+    if (SKIP_EXT.test(path)) continue;
+    seen.add(path);
+    files.push(path);
   }
   return files;
+}
+
+function encodeRef(ref) {
+  return ref.split("/").map(encodeURIComponent).join("/");
+}
+
+function treeCacheKeys(owner, repo, ref) {
+  const key = `${owner}/${repo}@${ref}`;
+  return { etag: `${ETAG_PREFIX}:${key}`, paths: `${PATHS_PREFIX}:${key}` };
+}
+
+async function fetchTreeFromCdn(owner, repo, ref) {
+  const url = `${CDN_BASE}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}@${encodeRef(ref)}?structure=flat`;
+  const res = await fetch(url);
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data || !Array.isArray(data.files)) {
+    throw new Error(`jsDelivr: ${data?.message || "HTTP " + res.status}`);
+  }
+  return data.files.map((file) => file.name);
+}
+
+async function fetchTreeFromApi(owner, repo, ref) {
+  const keys = treeCacheKeys(owner, repo, ref);
+  const cachedEtag = localStorage.getItem(keys.etag);
+  const res = await fetch(`${API_BASE}/repos/${owner}/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`, {
+    headers: getGhHeaders(cachedEtag ? { "If-None-Match": cachedEtag } : {})
+  });
+
+  if (res.status === 304) {
+    let cached = null;
+    try {
+      cached = JSON.parse(localStorage.getItem(keys.paths) || "null");
+    } catch {}
+    if (Array.isArray(cached)) return cached;
+    localStorage.removeItem(keys.etag);
+    return fetchTreeFromApi(owner, repo, ref);
+  }
+
+  if (!res.ok) {
+    const remaining = res.headers.get("x-ratelimit-remaining");
+    if ((res.status === 403 || res.status === 429) && remaining === "0") {
+      const reset = Number(res.headers.get("x-ratelimit-reset") || 0);
+      const mins = reset ? Math.max(1, Math.ceil((reset * 1000 - Date.now()) / 60000)) : 0;
+      throw new Error(
+        "Rate limit GitHub API habis" + (mins ? ` (pulih ±${mins} menit)` : "") + ". Tanpa token hanya 60 req/jam per IP."
+      );
+    }
+    throw new Error("GitHub API HTTP " + res.status);
+  }
+
+  const data = await res.json();
+  const paths = (data.tree || []).filter((item) => item.type === "blob").map((item) => item.path);
+  try {
+    const etag = res.headers.get("etag");
+    if (etag) localStorage.setItem(keys.etag, etag);
+    localStorage.setItem(keys.paths, JSON.stringify(paths));
+  } catch {}
+  return paths;
+}
+
+async function fetchTreeFromUngh(owner, repo, ref) {
+  const url = `${UNGH_BASE}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/files/${encodeRef(ref)}`;
+  const res = await fetch(url);
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data || !Array.isArray(data.files)) {
+    throw new Error(`ungh: ${data?.message || "HTTP " + res.status}`);
+  }
+  return data.files.map((file) => file.path);
+}
+
+async function fetchRepoTree(owner, repo, ref) {
+  const hasToken = Boolean((loadConfig().TOKEN || "").trim());
+  const sources = hasToken
+    ? [["api", fetchTreeFromApi], ["cdn", fetchTreeFromCdn], ["ungh", fetchTreeFromUngh]]
+    : [["cdn", fetchTreeFromCdn], ["ungh", fetchTreeFromUngh], ["api", fetchTreeFromApi]];
+
+  const errors = [];
+  for (const [source, fetcher] of sources) {
+    try {
+      const paths = await fetcher(owner, repo, ref);
+      return { files: normalizeTreePaths(paths), source };
+    } catch (err) {
+      errors.push(err.message);
+    }
+  }
+  throw new Error(errors.join(" | "));
+}
+
+async function detectDefaultBranch(owner, repo) {
+  try {
+    const res = await fetch(`https://github.com/${owner}/${repo}`, { headers: { Accept: "text/html" } });
+    if (!res.ok) return "";
+    const html = await res.text();
+    const match = html.match(/"refInfo":\{"name":"([^"]+)"/) || html.match(/"defaultBranch":"([^"]+)"/);
+    return match ? match[1] : "";
+  } catch {
+    return "";
+  }
 }
 
 async function autoDetectFromActiveTab(silent = false) {
@@ -553,16 +655,7 @@ async function autoDetectFromActiveTab(silent = false) {
     branch = prev.BRANCH;
   } else {
     if (st) st.textContent = `Mendeteksi default branch untuk ${owner}/${repo}...`;
-    try {
-      const apiBase = "https" + "://github.com";
-      const res = await fetch(`${apiBase}/${owner}/${repo}`, {
-        headers: getGhHeaders()
-      });
-      if (res.ok) {
-        const meta = await res.json();
-        branch = meta.default_branch || "main";
-      }
-    } catch {}
+    branch = await detectDefaultBranch(owner, repo);
   }
   if (!branch) branch = "main";
 
@@ -607,16 +700,17 @@ async function fetchProjectStructure() {
   const branch = (cfg.BRANCH || "main").trim();
   if (st) st.textContent = "Mengambil " + parsed.owner + "/" + parsed.repo + " (" + branch + ")...";
   try {
-    const paths = await fetchTreeNoQuery(parsed.owner, parsed.repo, branch);
-    const dynamicCats = groupFilesByCategory(paths);
+    const { files, source } = await fetchRepoTree(parsed.owner, parsed.repo, branch);
+    const dynamicCats = groupFilesByCategory(files);
     const repoKey = getRepoCacheKey(cfg);
     if (repoKey) {
       localStorage.setItem(repoKey, JSON.stringify(dynamicCats));
     }
     localStorage.setItem(TREE_CACHE_KEY, JSON.stringify(dynamicCats));
-    setSourceBadge("api");
+    setSourceBadge(source);
     renderDynamicUi(document.getElementById("searchFile")?.value || "");
-    if (st) st.textContent = "Sukses memuat " + paths.length + " file (1 API call).";
+    const via = { cdn: "jsDelivr, tanpa kuota API", ungh: "ungh.cc, tanpa kuota API", api: "GitHub API" }[source] || source;
+    if (st) st.textContent = `Sukses memuat ${files.length} file (${via}).`;
   } catch (err) {
     if (st) st.textContent = "Gagal fetch: " + err.message;
   }
