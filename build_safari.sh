@@ -11,3 +11,7 @@ APP_PATH="$ROOT/build/macosx/$(uname -m)/release/githubCache.app"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f -R -trusted "$APP_PATH"
 pluginkit -a "$APP_PATH/Contents/PlugIns/githubCacheHandler.appex"
 pluginkit -mAvvv -p com.apple.Safari.web-extension
+
+DMG_PATH="$ROOT/build/githubCache-safari.dmg"
+hdiutil create -volname "githubCache" -srcfolder "$APP_PATH" -ov -format UDZO "$DMG_PATH"
+echo "DMG siap: $DMG_PATH"
