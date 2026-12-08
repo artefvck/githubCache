@@ -74,6 +74,5 @@ githubCache/
 ├── build_safari.sh       # Build & registrasi appex macOS (xmake)
 ├── build_windows.ps1     # Padanan build Chrome/Firefox untuk Windows (PowerShell)
 ├── xmake.lua             # Konfigurasi build native macOS
-├── .github/workflows/    # CI: npm run check + npm test
 └── anti-slop/            # Audit findings (antislop mode after)
 ```
