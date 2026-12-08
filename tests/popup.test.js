@@ -794,3 +794,18 @@ test("turning session mode off persists the session token (#7)", async () => {
   assert.equal(JSON.parse(ctx.localStorage.getItem(CFG_KEY)).TOKEN, "secret-token");
   assert.equal(ctx.loadConfig().TOKEN, "secret-token");
 });
+
+test("Pengiriman dropdown summary reflects option toggles (#dropdown)", async () => {
+  const document = makeDocument();
+  const handlers = {};
+  const summary = document.register("pengirimanSummary", new FakeNode("span"));
+  const autoSend = document.register("chkAutoSend", new FakeNode("input"));
+  autoSend.checked = false;
+  autoSend.addEventListener = (ev, fn) => { handlers[ev] = fn; };
+  const ctx = makeContext({ document, chrome: { tabs: { query: async () => [] } } });
+  ctx.initExtension();
+  assert.equal(summary.textContent, "manual");
+  autoSend.checked = true;
+  handlers.change();
+  assert.equal(summary.textContent, "Auto-Send");
+});

@@ -151,6 +151,17 @@ function initExtension() {
     });
   }
 
+  function updatePengirimanSummary() {
+    const sumEl = document.getElementById("pengirimanSummary");
+    if (!sumEl) return;
+    const on = [];
+    if (document.getElementById("chkAutoSend")?.checked) on.push("Auto-Send");
+    if (document.getElementById("chkAutoClose")?.checked) on.push("Auto-Close");
+    if (document.getElementById("chkCompact")?.checked) on.push("Compact");
+    sumEl.textContent = on.length ? on.join(" · ") : "manual";
+  }
+  updatePengirimanSummary();
+
   [
     ["chkAutoSend", "navitune_auto_send"],
     ["chkAutoClose", "navitune_auto_close"],
@@ -159,8 +170,9 @@ function initExtension() {
     const chk = document.getElementById(id);
     if (!chk) return;
     chk.checked = localStorage.getItem(storeKey) === "1";
-    chk.addEventListener("change", () => localStorage.setItem(storeKey, chk.checked ? "1" : "0"));
+    chk.addEventListener("change", () => { localStorage.setItem(storeKey, chk.checked ? "1" : "0"); updatePengirimanSummary(); });
   });
+  updatePengirimanSummary();
 
   document.getElementById("btnAutoDetect")?.addEventListener("click", autoDetectFromActiveTab);
   document.getElementById("btnFetchRepo")?.addEventListener("click", fetchProjectStructure);
