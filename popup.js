@@ -1,3 +1,4 @@
+const FETCH_TIMEOUT_MS = 12000;
 const ext = typeof browser !== "undefined" ? browser : chrome;
 const TREE_CACHE_KEY = "ext_dynamic_categories";
 const CFG_KEY = "ext_repo_config";
@@ -36,6 +37,24 @@ function getGhHeaders(extra = {}) {
   if (tok) headers.Authorization = `Bearer ${tok}`;
   return headers;
 }
+function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const externalSignal = options.signal;
+  let onExternalAbort;
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else {
+      onExternalAbort = () => controller.abort();
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+  return fetch(url, { ...options, signal: controller.signal }).finally(() => {
+    clearTimeout(timer);
+    if (externalSignal && onExternalAbort) externalSignal.removeEventListener("abort", onExternalAbort);
+  });
+}
+
 
 function setSourceBadge(mode) {
   const el = document.getElementById("sourceBadge");
@@ -145,6 +164,16 @@ function getActiveCategories() {
     }
     const legacy = JSON.parse(localStorage.getItem(TREE_CACHE_KEY) || "null");
     if (legacy && Object.keys(legacy).length > 0) return legacy;
+    // Fallback: no valid repo config (e.g. after reset) — show last cached repo structure if one exists
+    if (!repoKey) {
+      const prefix = `${TREE_CACHE_KEY}:`;
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith(prefix)) continue;
+        const cached = JSON.parse(localStorage.getItem(key) || "null");
+        if (cached && Object.keys(cached).length > 0) return cached;
+      }
+    }
   } catch {}
   return {};
 }
@@ -409,14 +438,27 @@ const body = isCompact
   await dispatchPayload(entry, title);
 }
 
-function renderDynamicUi(filterText = "") {
+let renderCache = { ready: false, entries: [], allFiles: [], totalChunks: 0 };
+
+function renderStaticGrids() {
   const cats = getActiveCategories();
-  const entries = Object.entries(cats);
-  const allFiles = entries.flatMap(([, c]) => c.files);
+  const entries = Object.entries(cats).map(([key, cat]) => {
+    const files = Array.isArray(cat.files) ? cat.files : [];
+    return {
+      key,
+      label: cat.label || key,
+      files,
+      lowerFiles: files.map((file) => String(file).toLowerCase())
+    };
+  });
+  const allFiles = entries.flatMap((entry) => entry.files);
+  const totalChunks = Math.ceil(allFiles.length / CHUNK_SIZE);
+
+  renderCache = { ready: true, entries, allFiles, totalChunks };
+
   const batchGrid = document.getElementById("batchGrid");
   const catGrid = document.getElementById("catGrid");
   const partsSummary = document.getElementById("partsSummary");
-  const totalChunks = Math.ceil(allFiles.length / CHUNK_SIZE);
 
   if (partsSummary) {
     partsSummary.textContent =
@@ -424,68 +466,111 @@ function renderDynamicUi(filterText = "") {
   }
 
   if (batchGrid) {
-    batchGrid.innerHTML = "";
+    const fragment = document.createDocumentFragment();
     if (allFiles.length === 0) {
-      batchGrid.innerHTML =
-        '<div style="grid-column:span 2;font-size:11px;color:#a1a1aa;padding:4px 0;">Klik <b>Fetch Struktur</b> di ⚙️ Konfigurasi untuk memuat Part &amp; Kategori.</div>';
+      const empty = document.createElement("div");
+      empty.setAttribute(
+        "style",
+        "grid-column:span 2;font-size:11px;color:#a1a1aa;padding:4px 0;"
+      );
+      empty.innerHTML = "Klik <b>Fetch Struktur</b> di ⚙️ Konfigurasi untuk memuat Part &amp; Kategori.";
+      fragment.appendChild(empty);
     } else {
       for (let i = 0; i < totalChunks; i++) {
         const slice = allFiles.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
         const btn = document.createElement("button");
         btn.className = "primary";
-        btn.textContent = "Part " + (i + 1) + "/" + totalChunks + " (" + (i * CHUNK_SIZE + 1) + "–" + (i * CHUNK_SIZE + slice.length) + ")";
+        btn.textContent =
+          "Part " + (i + 1) + "/" + totalChunks +
+          " (" + (i * CHUNK_SIZE + 1) + "–" + (i * CHUNK_SIZE + slice.length) + ")";
         btn.onclick = () => sendFiles(slice, loadConfig().NAME + " Part " + (i + 1) + "/" + totalChunks);
-        batchGrid.appendChild(btn);
+        fragment.appendChild(btn);
       }
     }
+    batchGrid.replaceChildren(fragment);
   }
-
 
   if (catGrid) {
-    catGrid.innerHTML = "";
-    entries.forEach(([key, cat]) => {
+    const fragment = document.createDocumentFragment();
+    entries.forEach((entry) => {
       const btn = document.createElement("button");
-      btn.textContent = cat.label;
-      btn.title = cat.label;
-      btn.onclick = () => sendFiles(cat.files, `${key}`);
-      catGrid.appendChild(btn);
+      btn.textContent = entry.label;
+      btn.title = entry.label;
+      btn.onclick = () => sendFiles(entry.files, `${entry.key}`);
+      fragment.appendChild(btn);
     });
+    catGrid.replaceChildren(fragment);
   }
+}
 
+function renderFileList(filterText = "") {
   const box = document.getElementById("fileList");
   if (!box) return;
-  box.innerHTML = "";
+  if (!renderCache.ready) renderStaticGrids();
 
-  if (entries.length === 0) {
-    box.innerHTML = `<div style="padding:10px;font-size:11px;color:#a1a1aa;text-align:center;">Belum ada struktur proyek. Buka <b>⚙️ Konfigurasi</b> di atas lalu klik <b>Fetch Struktur Proyek</b>.</div>`;
+  const rawFilter = String(filterText || "").trim();
+  const q = rawFilter.toLowerCase();
+  const fragment = document.createDocumentFragment();
+  let shown = 0;
+
+  if (renderCache.entries.length === 0) {
+    const empty = document.createElement("div");
+    empty.setAttribute("style", "padding:10px;font-size:11px;color:#a1a1aa;text-align:center;");
+    empty.append("Belum ada struktur proyek. Buka ");
+    const b1 = document.createElement("b");
+    b1.textContent = "⚙️ Konfigurasi";
+    empty.appendChild(b1);
+    empty.append(" di atas lalu klik ");
+    const b2 = document.createElement("b");
+    b2.textContent = "Fetch Struktur Proyek";
+    empty.appendChild(b2);
+    empty.append(".");
+    box.replaceChildren(empty);
     return;
   }
 
-  const q = filterText.trim().toLowerCase();
-  let shown = 0;
-  entries.forEach(([key, cat]) => {
-    const matched = q ? cat.files.filter((f) => f.toLowerCase().includes(q)) : cat.files;
-    if (matched.length === 0) return;
+  renderCache.entries.forEach((entry) => {
+    const originalFiles = entry.files;
+    let matchCount = originalFiles.length;
+    if (q) {
+      matchCount = 0;
+      for (let i = 0; i < originalFiles.length; i++) {
+        if (entry.lowerFiles[i].includes(q)) matchCount++;
+      }
+    }
+    if (matchCount === 0) return;
 
     const header = document.createElement("div");
     header.className = "cat-header";
-    header.textContent = q ? `${key} (${matched.length})` : cat.label;
-    box.appendChild(header);
+    header.textContent = q ? `${entry.key} (${matchCount})` : entry.label;
+    fragment.appendChild(header);
 
-    matched.forEach((file) => {
+    for (let i = 0; i < originalFiles.length; i++) {
+      const file = originalFiles[i];
+      if (q && !entry.lowerFiles[i].includes(q)) continue;
       const btn = document.createElement("button");
       btn.className = "file-item";
       btn.textContent = file;
       btn.title = file;
       btn.onclick = () => sendFiles([file], file);
-      box.appendChild(btn);
+      fragment.appendChild(btn);
       shown++;
-    });
+    }
   });
 
   if (shown === 0) {
-    box.innerHTML = `<div style="padding:10px;font-size:11px;color:#a1a1aa;text-align:center;">Tidak ada file cocok dengan "${filterText.trim()}"</div>`;
+    const empty = document.createElement("div");
+    empty.setAttribute("style", "padding:10px;font-size:11px;color:#a1a1aa;text-align:center;");
+    empty.textContent = `Tidak ada file cocok dengan "${rawFilter}"`;
+    box.replaceChildren(empty);
+  } else {
+    box.replaceChildren(fragment);
   }
+}
+
+function renderDynamicUi(filterText = "") {
+  renderStaticGrids();
+  renderFileList(filterText);
 }
 
 function parseOwnerRepo(repoUrl) {
@@ -527,9 +612,9 @@ function treeCacheKeys(owner, repo, ref) {
   return { etag: `${ETAG_PREFIX}:${key}`, paths: `${PATHS_PREFIX}:${key}` };
 }
 
-async function fetchTreeFromCdn(owner, repo, ref) {
+async function fetchTreeFromCdn(owner, repo, ref, signal) {
   const url = `${CDN_BASE}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}@${encodeRef(ref)}?structure=flat`;
-  const res = await fetch(url);
+  const res = await fetchWithTimeout(url, { signal });
   const data = await res.json().catch(() => null);
   if (!res.ok || !data || !Array.isArray(data.files)) {
     throw new Error(`jsDelivr: ${data?.message || "HTTP " + res.status}`);
@@ -540,7 +625,7 @@ async function fetchTreeFromCdn(owner, repo, ref) {
 async function fetchTreeFromApi(owner, repo, ref) {
   const keys = treeCacheKeys(owner, repo, ref);
   const cachedEtag = localStorage.getItem(keys.etag);
-  const res = await fetch(`${API_BASE}/repos/${owner}/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`, {
+  const res = await fetchWithTimeout(`${API_BASE}/repos/${owner}/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`, {
     headers: getGhHeaders(cachedEtag ? { "If-None-Match": cachedEtag } : {})
   });
 
@@ -576,9 +661,9 @@ async function fetchTreeFromApi(owner, repo, ref) {
   return paths;
 }
 
-async function fetchTreeFromUngh(owner, repo, ref) {
+async function fetchTreeFromUngh(owner, repo, ref, signal) {
   const url = `${UNGH_BASE}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/files/${encodeRef(ref)}`;
-  const res = await fetch(url);
+  const res = await fetchWithTimeout(url, { signal });
   const data = await res.json().catch(() => null);
   if (!res.ok || !data || !Array.isArray(data.files)) {
     throw new Error(`ungh: ${data?.message || "HTTP " + res.status}`);
@@ -587,26 +672,35 @@ async function fetchTreeFromUngh(owner, repo, ref) {
 }
 
 async function fetchRepoTree(owner, repo, ref) {
-  const hasToken = Boolean((loadConfig().TOKEN || "").trim());
-  const sources = hasToken
-    ? [["api", fetchTreeFromApi], ["cdn", fetchTreeFromCdn], ["ungh", fetchTreeFromUngh]]
-    : [["cdn", fetchTreeFromCdn], ["ungh", fetchTreeFromUngh], ["api", fetchTreeFromApi]];
-
   const errors = [];
-  for (const [source, fetcher] of sources) {
-    try {
-      const paths = await fetcher(owner, repo, ref);
-      return { files: normalizeTreePaths(paths), source };
-    } catch (err) {
-      errors.push(err.message);
-    }
+  const sharedController = new AbortController();
+
+  try {
+    const winner = await Promise.any([
+      fetchTreeFromCdn(owner, repo, ref, sharedController.signal).then((paths) => ({ source: "cdn", paths })),
+      fetchTreeFromUngh(owner, repo, ref, sharedController.signal).then((paths) => ({ source: "ungh", paths }))
+    ]);
+    sharedController.abort();
+    return { files: normalizeTreePaths(winner.paths), source: winner.source };
+  } catch (err) {
+    sharedController.abort();
+    const innerErrors = err?.errors || [err];
+    for (const innerErr of innerErrors) errors.push(innerErr?.message || String(innerErr));
   }
+
+  try {
+    const paths = await fetchTreeFromApi(owner, repo, ref);
+    return { files: normalizeTreePaths(paths), source: "api" };
+  } catch (err) {
+    errors.push(err?.message || String(err));
+  }
+
   throw new Error(errors.join(" | "));
 }
 
 async function detectDefaultBranch(owner, repo) {
   try {
-    const res = await fetch(`${UNGH_BASE}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`);
+    const res = await fetchWithTimeout(`${UNGH_BASE}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`);
     if (res.ok) {
       const data = await res.json();
       const branch = data?.repo?.defaultBranch;
@@ -614,7 +708,7 @@ async function detectDefaultBranch(owner, repo) {
     }
   } catch {}
   try {
-    const res = await fetch(`https://github.com/${owner}/${repo}`, { headers: { Accept: "text/html" } });
+    const res = await fetchWithTimeout(`https://github.com/${owner}/${repo}`, { headers: { Accept: "text/html" } }, 8000);
     if (!res.ok) return "";
     const html = await res.text();
     const match = html.match(/"refInfo":\{"name":"([^"]+)"/) || html.match(/"defaultBranch":"([^"]+)"/);
@@ -700,7 +794,10 @@ async function autoDetectFromActiveTab(silent = false) {
   return { detected: true, changed };
 }
 
+let fetchRequestSeq = 0;
+
 async function fetchProjectStructure() {
+  const requestId = ++fetchRequestSeq;
   const cfg = loadConfig();
   const parsed = parseOwnerRepo(cfg.REPO_URL);
   const st = document.getElementById("status");
@@ -710,11 +807,15 @@ async function fetchProjectStructure() {
   }
 
   const branch = (cfg.BRANCH || "main").trim();
+  const repoKey = getRepoCacheKey(cfg);
+  const isCurrentRequest = () => requestId === fetchRequestSeq && getRepoCacheKey() === repoKey;
+
   if (st) st.textContent = "Mengambil " + parsed.owner + "/" + parsed.repo + " (" + branch + ")...";
   try {
     const { files, source } = await fetchRepoTree(parsed.owner, parsed.repo, branch);
+    if (!isCurrentRequest()) return;
+
     const dynamicCats = groupFilesByCategory(files);
-    const repoKey = getRepoCacheKey(cfg);
     if (repoKey) {
       localStorage.setItem(repoKey, JSON.stringify(dynamicCats));
     }
@@ -724,7 +825,7 @@ async function fetchProjectStructure() {
     const via = { cdn: "jsDelivr, tanpa kuota API", ungh: "ungh.cc, tanpa kuota API", api: "GitHub API" }[source] || source;
     if (st) st.textContent = `Sukses memuat ${files.length} file (${via}).`;
   } catch (err) {
-    if (st) st.textContent = "Gagal fetch: " + err.message;
+    if (isCurrentRequest() && st) st.textContent = "Gagal fetch: " + err.message;
   }
 }
 
@@ -787,10 +888,17 @@ function initExtension() {
   document.getElementById("btnAutoDetect")?.addEventListener("click", autoDetectFromActiveTab);
   document.getElementById("btnFetchRepo")?.addEventListener("click", fetchProjectStructure);
   document.getElementById("btnResetCfg")?.addEventListener("click", () => {
+    fetchRequestSeq++;
+    const prevCfg = loadConfig();
     localStorage.removeItem(CFG_KEY);
     localStorage.removeItem(TREE_CACHE_KEY);
 
     const fresh = loadConfig();
+    // Keep last-used repo so Fetch works immediately after reset
+    fresh.REPO_URL = prevCfg.REPO_URL || fresh.REPO_URL;
+    fresh.BRANCH = prevCfg.BRANCH || fresh.BRANCH || "main";
+    fresh.TOKEN = "";
+    fresh.CONTEXT_TPL = DEFAULT_CONTEXT_TPL;
     saveConfig(fresh);
 
     Object.entries(fields).forEach(([id, key]) => {
@@ -798,11 +906,13 @@ function initExtension() {
       if (el) el.value = fresh[key] || "";
     });
 
-    if (searchInput) searchInput.value = "";
+    const searchEl = document.getElementById("searchFile");
+    if (searchEl) searchEl.value = "";
     renderDynamicUi("");
+    if (Object.keys(getActiveCategories()).length > 0) setSourceBadge("cache");
 
     const st = document.getElementById("status");
-    if (st) st.textContent = "Konfigurasi & cache struktur di-reset ke default.";
+    if (st) st.textContent = "Konfigurasi direset. REPO_URL/BRANCH disimpan; klik Fetch Struktur untuk memuat ulang.";
   });
 
   document.getElementById("btnInitContext")?.addEventListener("click", () => {
@@ -819,10 +929,10 @@ function initExtension() {
   });
 
   const searchInput = document.getElementById("searchFile");
-  searchInput?.addEventListener("input", () => renderDynamicUi(searchInput.value));
+  searchInput?.addEventListener("input", () => renderFileList(searchInput.value));
   document.getElementById("btnClearSearch")?.addEventListener("click", () => {
     if (searchInput) { searchInput.value = ""; searchInput.focus(); }
-    renderDynamicUi("");
+    renderFileList("");
   });
 
   renderDynamicUi();
