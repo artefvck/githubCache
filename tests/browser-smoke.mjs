@@ -146,6 +146,30 @@ try {
   await ev(pop.sessionId, "(()=>{document.querySelector('.file-item')?.click();return true})()");
   const stCopy = await waitFor(pop.sessionId, "document.getElementById('status')?.textContent||''", (v) => v !== prev && /Disalin/.test(v), "clipboard fallback", 60);
   check(/Disalin ke clipboard/.test(stCopy), `no Google tab falls back to clipboard (${stCopy})`);
+
+  // Search filter (debounced input) hides non-matching files; clear restores.
+  await ev(pop.sessionId, "(()=>{document.getElementById('searchFile').focus();return true})()");
+  await send("Input.insertText", { text: "zzz-no-match-zzz" }, pop.sessionId);
+  await sleep(800);
+  const filtered = await ev(pop.sessionId, "document.querySelectorAll('.file-item').length");
+  check(filtered === 0, `search filter hides non-matching files (${filtered} shown)`);
+  await ev(pop.sessionId, "(()=>{document.getElementById('btnClearSearch').click();return true})()");
+  await sleep(500);
+  const restored = await ev(pop.sessionId, "document.querySelectorAll('.file-item').length");
+  check(restored >= 1, `clear search restores the list (${restored} shown)`);
+
+  // Reset Default clears a typed token (and keeps repo/branch).
+  await ev(pop.sessionId, "(()=>{document.getElementById('cfgToken').focus();return true})()");
+  await send("Input.insertText", { text: "test-token-123" }, pop.sessionId);
+  await sleep(400);
+  const tokBefore = await ev(pop.sessionId, "document.getElementById('cfgToken').value");
+  check(tokBefore === "test-token-123", "token field accepts input");
+  await ev(pop.sessionId, "(()=>{document.getElementById('btnResetCfg').click();return true})()");
+  await sleep(600);
+  const tokAfter = await ev(pop.sessionId, "document.getElementById('cfgToken').value");
+  check(tokAfter === "", "Reset Default clears the token field");
+  const stReset = await ev(pop.sessionId, "document.getElementById('status')?.textContent||''");
+  check(stReset.includes("Konfigurasi direset"), `reset status shown (${stReset})`);
 } catch (e) {
   check(false, "smoke crashed: " + (e && e.stack || e));
 } finally {
