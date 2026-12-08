@@ -606,6 +606,14 @@ async function fetchRepoTree(owner, repo, ref) {
 
 async function detectDefaultBranch(owner, repo) {
   try {
+    const res = await fetch(`${UNGH_BASE}/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`);
+    if (res.ok) {
+      const data = await res.json();
+      const branch = data?.repo?.defaultBranch;
+      if (branch) return branch;
+    }
+  } catch {}
+  try {
     const res = await fetch(`https://github.com/${owner}/${repo}`, { headers: { Accept: "text/html" } });
     if (!res.ok) return "";
     const html = await res.text();
