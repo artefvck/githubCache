@@ -143,6 +143,16 @@ function initExtension() {
     });
   });
 
+  const tokenSessionChk = document.getElementById("cfgTokenSession");
+  if (tokenSessionChk) {
+    tokenSessionChk.checked = isTokenSessionMode();
+    tokenSessionChk.addEventListener("change", () => {
+      const current = loadConfig();
+      localStorage.setItem(TOKEN_SESSION_KEY, tokenSessionChk.checked ? "1" : "0");
+      saveConfig(current);
+    });
+  }
+
   [
     ["chkAutoSend", "navitune_auto_send"],
     ["chkAutoClose", "navitune_auto_close"],
@@ -169,6 +179,7 @@ function initExtension() {
     fresh.TOKEN = "";
     fresh.CONTEXT_TPL = DEFAULT_CONTEXT_TPL;
     saveConfig(fresh);
+    clearSessionToken();
 
     Object.entries(fields).forEach(([id, key]) => {
       const el = document.getElementById(id);

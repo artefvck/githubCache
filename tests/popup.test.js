@@ -756,3 +756,41 @@ test("injector appends to existing contenteditable draft instead of replacing it
   assert.equal(el.textContent, "draft\n\nhello");
   assert.deepEqual(calls, [["insertText", "\n\nhello"]]);
 });
+
+test("session-only token mode does not persist TOKEN to localStorage (#7)", () => {
+  const ctx = makeContext();
+  ctx.localStorage.setItem("ext_token_session_mode", "1");
+  const cfg = ctx.loadConfig();
+  cfg.TOKEN = "secret-token";
+  ctx.saveConfig(cfg);
+  const stored = JSON.parse(ctx.localStorage.getItem(CFG_KEY));
+  assert.equal(stored.TOKEN, "");
+  assert.equal(ctx.loadConfig().TOKEN, "secret-token");
+});
+
+test("persistent mode (default) stores TOKEN in localStorage (#7)", () => {
+  const ctx = makeContext();
+  const cfg = ctx.loadConfig();
+  cfg.TOKEN = "stored-token";
+  ctx.saveConfig(cfg);
+  assert.equal(JSON.parse(ctx.localStorage.getItem(CFG_KEY)).TOKEN, "stored-token");
+  assert.equal(ctx.loadConfig().TOKEN, "stored-token");
+});
+
+test("turning session mode off persists the session token (#7)", async () => {
+  const document = makeDocument();
+  const handlers = {};
+  const chk = document.register("cfgTokenSession", new FakeNode("input"));
+  chk.checked = true;
+  chk.addEventListener = (ev, fn) => { handlers[ev] = fn; };
+  const ctx = makeContext({ document, chrome: { tabs: { query: async () => [] } } });
+  ctx.localStorage.setItem("ext_token_session_mode", "1");
+  const cfg = ctx.loadConfig();
+  cfg.TOKEN = "secret-token";
+  ctx.saveConfig(cfg);
+  ctx.initExtension();
+  chk.checked = false;
+  handlers.change();
+  assert.equal(JSON.parse(ctx.localStorage.getItem(CFG_KEY)).TOKEN, "secret-token");
+  assert.equal(ctx.loadConfig().TOKEN, "secret-token");
+});

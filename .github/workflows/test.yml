@@ -12,3 +12,6 @@ jobs:
           node-version: 20
       - run: npm run check
       - run: npm test
+      - run: ./build_chrome.sh
+      - run: npx -y @puppeteer/browsers install chrome@stable --path "$HOME/.cache/puppeteer"
+      - run: node tests/browser-smoke.mjs

@@ -1,10 +1,11 @@
 {
   "name": "githubcache",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "Universal GitHub githubCache browser extension",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "check": "node --check lib-config.js && node --check lib-fetch.js && node --check lib-google.js && node --check lib-render.js && node --check popup.js && node --check tests/popup.test.js"
+    "check": "node --check lib-config.js && node --check lib-fetch.js && node --check lib-google.js && node --check lib-render.js && node --check popup.js && node --check tests/popup.test.js && node --check tests/browser-smoke.mjs",
+    "smoke:browser": "node tests/browser-smoke.mjs"
   }
 }

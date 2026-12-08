@@ -51,18 +51,42 @@ function syncDerivedFields(cfg) {
   }
   return cfg;
 }
+const TOKEN_SESSION_KEY = "ext_token_session_mode";
+const TOKEN_SESSION_VALUE_KEY = "ext_token_session_value";
+let sessionTokenCache = "";
+
+function isTokenSessionMode() {
+  try { return localStorage.getItem(TOKEN_SESSION_KEY) === "1"; } catch { return false; }
+}
+
+function readSessionToken() {
+  if (sessionTokenCache) return sessionTokenCache;
+  try { return sessionStorage.getItem(TOKEN_SESSION_VALUE_KEY) || ""; } catch { return ""; }
+}
+
+function clearSessionToken() {
+  sessionTokenCache = "";
+  try { sessionStorage.removeItem(TOKEN_SESSION_VALUE_KEY); } catch {}
+}
 
 function loadConfig() {
   let merged = { ...DEFAULT_CFG };
   try {
     merged = { ...DEFAULT_CFG, ...JSON.parse(localStorage.getItem(CFG_KEY) || "{}") };
   } catch {}
+  if (isTokenSessionMode()) merged.TOKEN = readSessionToken();
   return syncDerivedFields(merged);
 }
 
 function saveConfig(cfg) {
   syncDerivedFields(cfg);
-  localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  const toStore = { ...cfg };
+  if (isTokenSessionMode()) {
+    sessionTokenCache = cfg.TOKEN || "";
+    try { sessionStorage.setItem(TOKEN_SESSION_VALUE_KEY, sessionTokenCache); } catch {}
+    toStore.TOKEN = "";
+  }
+  localStorage.setItem(CFG_KEY, JSON.stringify(toStore));
   const titleEl = document.getElementById("appTitle");
   const badgeEl = document.getElementById("branchBadge");
   if (titleEl) {
