@@ -1,0 +1,28 @@
+// Canonical locale: add new UI keys here first.
+const LOCALE_EN = {
+  langLabel: "Language", fetchStruct: "Fetch Structure", sendContext: "Send Context (Ask AI)",
+  pengiriman: "Sending", optAutoSend: "Auto-Send (send immediately)",
+  optAutoClose: "Auto-Close (close popup after click)", optCompact: "Compact (saves characters for batches > 1 file)",
+  configSummary: "Project & Repo Configuration", tokenOptional: "GITHUB_TOKEN (optional):",
+  tokenHint: "Stored as-is in extension localStorage. Use a fine-grained read-only PAT (Contents), or leave empty for public repos.",
+  tokenSession: "Session only, don't store the token permanently",
+  contextLabel: "WORK CONTEXT (variables: {REPO_URL}, {BLOB_BASE}, {NAME}, {PROJECT}, {BRANCH}):",
+  autoDetect: "Auto-Detect from GitHub Tab", resetDefault: "Reset Defaults",
+  searchPh: "Search files in repository...", searchLabel: "Search files in repository", clearSearch: "Clear search",
+  statusReady: "Ready.", sourceBadgeTitle: "File structure source",
+  noGithubTab: "No GitHub tab is open in this window.", openRepoFirst: "Open a GitHub repository page (user/repo) first.",
+  detectingBranch: "Detecting the default branch for {repo}...", detected: "Detected: {repo} ({branch})",
+  repoInvalid: "REPO_URL is invalid (must be a GitHub URL).", fetching: "Fetching {repo} ({branch})...",
+  fetchSuccess: "Loaded {n} files ({via}).", fetchFailed: "Fetch failed: {err}",
+  viaCdn: "jsDelivr, no API quota", viaUngh: "ungh.cc, no API quota",
+  resetDone: "Configuration reset. REPO_URL/BRANCH kept; click Fetch Structure to reload.",
+  repoDetectedFetch: "Repo detected. Click 'Fetch Structure' to load files.",
+  sentOk: "Sent: {title}", insertedOnly: "Inserted into the Google tab, not sent yet (click Send in the target tab): {title}",
+  copiedClip: "Copied to clipboard: {title}",
+  emptyPartsHtml: "Click <b>Fetch Structure</b> in Configuration to load Parts &amp; Categories.",
+  emptyIntro: "No project structure yet. Open ", emptyConfig: "Configuration", emptyMid: " above, then click ",
+  emptyFetch: "Fetch Project Structure",
+  capFiles: "Showing {shown} of {total} files. Narrow your search to see more.",
+  capParts: "Showing {shown} of {total} parts. Use search / categories for the rest.",
+  noMatch: "No files match \"{q}\""
+};

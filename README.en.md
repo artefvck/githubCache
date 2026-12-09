@@ -19,7 +19,7 @@ Cross-platform browser extension (**Safari macOS**, **Chrome / Chromium**, & **F
 
 ### 1. Google Chrome / Brave / Edge (Chromium)
 
-Prepare a clean build folder containing only extension assets (no Objective-C/xmake files or Firefox manifest warnings):
+Generate a clean loadable Chrome package in `build/chrome/` from the authored popup, root scripts, and `locale/` source files (no Objective-C/xmake files or Firefox manifest warnings):
 
 ```bash
 ./build_chrome.sh
@@ -42,7 +42,7 @@ After the build:
 1. Open **Safari → Settings → Extensions** (enable *Develop → Allow Unsigned Extensions* if needed).
    Note: "Allow Unsigned Extensions" resets every time Safari is relaunched — turn it on again in the Develop menu if the extension button disappears from the toolbar.
 2. Check **githubCache** and pick **Always Allow on Every Website** so injection into the Google AI tab works smoothly.
-The build also produces `build/githubCache-safari.dmg` (drag-to-Applications DMG: drag `githubCache.app` onto the Applications folder) for distribution.
+The build also produces `build/githubCache-safari.dmg` (drag-to-Applications DMG: drag the generated `githubCache.app` onto the Applications folder) for distribution. The DMG contains generated package copies below `Contents/Resources/`; edit the repository-root and `locale/` sources and rebuild instead of editing that bundle.
 
 ### 3. Linux / Ubuntu (Firefox)
 
@@ -53,7 +53,7 @@ Package the extension with the Firefox build script:
 ```
 
 Output goes to `build/firefox/githubCache-firefox.zip`:
-- **Temporary Trial**: Open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on...** → pick `manifest.json`.
+- **Temporary Trial**: Unzip `build/firefox/githubCache-firefox.zip`, open `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on...** → pick `manifest.json` inside the extracted folder.
 - **Permanent (Self-Distribution)**: Upload `build/firefox/githubCache-firefox.zip` to **addons.mozilla.org (AMO Developer Hub)** with the **"On your own"** (*unlisted*) option, then install the Mozilla-signed `.xpi` via `about:addons` → **Install Add-on From File...**.
 
 ---
@@ -76,16 +76,18 @@ Per-browser smoke results are recorded in `docs/smoke-checklist.md`.
 
 ```text
 githubCache/
-├── app/                  # macOS host app wrapper (Cocoa)
-├── extension/            # Safari Web Extension handler (Objective-C)
-├── manifest.json         # WebExtension Manifest V3 config (source; build scripts copy per-browser versions)
+├── app/                  # macOS host app wrapper source (Cocoa)
+├── extension/            # Safari Web Extension handler source (Objective-C)
+├── manifest.json         # Source manifest; Chrome/Firefox/Windows builders write package-specific copies, Safari copies it unchanged
 ├── popup.html            # Extension popup interface
 ├── popup.js              # Entry point popup: auto-detect repo, fetch structure, init UI
-├── lib-config.js         # Constants, config, localStorage cache (quota-safe), i18n EN/ID
+├── locale/               # Source UI strings: en.js (canonical), id.js (optional overlay)
+├── lib-config.js         # Constants, config, localStorage cache (quota-safe), i18n helpers
 ├── lib-fetch.js          # Fetch repo structure (jsDelivr / ungh / GitHub API)
 ├── lib-google.js         # Inject messages into Google / Gemini tab
 ├── lib-render.js         # Render file list, Part & category buttons
 ├── tests/                # node --test (npm test)
+├── build/                # Generated package copies (gitignored; do not edit)
 ├── build_chrome.sh       # Clean build folder for Chrome/Chromium
 ├── build_firefox.sh      # Firefox package (.zip), source manifest untouched
 ├── build_safari.sh       # Build & register macOS appex (xmake) + DMG

@@ -1,0 +1,28 @@
+// Optional Indonesian translation overlay. Missing keys fall back to English.
+const LOCALE_ID = {
+  langLabel: "Bahasa", fetchStruct: "Fetch Struktur", sendContext: "Kirim Konteks (Tanya AI)",
+  pengiriman: "Pengiriman", optAutoSend: "Auto-Send (langsung kirim pesan)",
+  optAutoClose: "Auto-Close (tutup popup setelah klik)", optCompact: "Compact (hemat karakter untuk batch > 1 file)",
+  configSummary: "Konfigurasi Project & Repo", tokenOptional: "GITHUB_TOKEN (opsional):",
+  tokenHint: "Tersimpan apa adanya di localStorage ekstensi. Pakai fine-grained PAT read-only (Contents), atau kosongkan untuk repo publik.",
+  tokenSession: "Sesi ini saja, jangan simpan token permanen",
+  contextLabel: "KONTEKS KERJA (variabel: {REPO_URL}, {BLOB_BASE}, {NAME}, {PROJECT}, {BRANCH}):",
+  autoDetect: "Auto-Detect dari Tab GitHub", resetDefault: "Reset Default",
+  searchPh: "Cari file di repositori...", searchLabel: "Cari file di repositori", clearSearch: "Hapus pencarian",
+  statusReady: "Siap.", sourceBadgeTitle: "Sumber struktur file",
+  noGithubTab: "Tidak ada tab GitHub yang terbuka di jendela ini.", openRepoFirst: "Buka halaman repositori GitHub (user/repo) terlebih dahulu.",
+  detectingBranch: "Mendeteksi default branch untuk {repo}...", detected: "Terdeteksi: {repo} ({branch})",
+  repoInvalid: "REPO_URL tidak valid (harus format GitHub).", fetching: "Mengambil {repo} ({branch})...",
+  fetchSuccess: "Sukses memuat {n} file ({via}).", fetchFailed: "Gagal fetch: {err}",
+  viaCdn: "jsDelivr, tanpa kuota API", viaUngh: "ungh.cc, tanpa kuota API",
+  resetDone: "Konfigurasi direset. REPO_URL/BRANCH disimpan; klik Fetch Struktur untuk memuat ulang.",
+  repoDetectedFetch: "Repo terdeteksi. Klik 'Fetch Struktur' untuk memuat file.",
+  sentOk: "Terkirim: {title}", insertedOnly: "Disisipkan ke tab Google, belum terkirim (klik Kirim di tab tujuan): {title}",
+  copiedClip: "Disalin ke clipboard: {title}",
+  emptyPartsHtml: "Klik <b>Fetch Struktur</b> di Konfigurasi untuk memuat Part &amp; Kategori.",
+  emptyIntro: "Belum ada struktur proyek. Buka ", emptyConfig: "Konfigurasi", emptyMid: " di atas lalu klik ",
+  emptyFetch: "Fetch Struktur Proyek",
+  capFiles: "Menampilkan {shown} dari {total} file. Persempit pencarian untuk melihat lainnya.",
+  capParts: "Menampilkan {shown} dari {total} part. Gunakan pencarian / kategori untuk lainnya.",
+  noMatch: "Tidak ada file cocok dengan \"{q}\""
+};

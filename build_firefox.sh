@@ -21,7 +21,7 @@ mf.setdefault("browser_specific_settings", {
 
 with zipfile.ZipFile("build/firefox/githubCache-firefox.zip", "w", zipfile.ZIP_DEFLATED) as zf:
     zf.writestr("manifest.json", (json.dumps(mf, indent=2) + "\n").encode("utf-8"))
-    for f in ["popup.html", "lib-config.js", "lib-fetch.js", "lib-google.js", "lib-render.js", "popup.js"]:
+    for f in ["popup.html", "lib-config.js", "lib-fetch.js", "lib-google.js", "lib-render.js", "popup.js", "locale/en.js", "locale/id.js"]:
         zf.write(f, arcname=f)
 '
 

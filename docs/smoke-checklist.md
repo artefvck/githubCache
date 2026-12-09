@@ -2,16 +2,17 @@
 
 Run once per browser after building. Record browser + version under each section.
 Pass = every box checked, or the deviation is recorded in the notes line.
+Build commands create generated package copies under `build/` (or inside the generated Safari app bundle). Test those generated copies; edit only the repository-root popup/script files and `locale/*.js` sources, then rebuild.
 
 Commit under test: abc8a62 (docs ff04932)  Date: 2026-12-08 — CDP-driven Chrome for Testing 157.0.8103.78, fresh profile, signed-out
 
 ## Build / load per browser
 
 - Chrome / Chromium: `./build_chrome.sh`, then `chrome://extensions` → Developer mode →
-  Load unpacked → `build/chrome`
-- Firefox: `./build_firefox.sh`, unzip `build/firefox/githubCache-firefox.zip`, then
-  `about:debugging#/runtime/this-firefox` → Load Temporary Add-on → the unzipped `manifest.json`
-- Safari: `./build_safari.sh`, then Safari → Settings → Extensions → enable githubCache
+  Load unpacked → generated `build/chrome` folder (not the repository root)
+- Firefox: `./build_firefox.sh`, unzip `build/firefox/githubCache-firefox.zip` into its own folder, then
+  `about:debugging#/runtime/this-firefox` → Load Temporary Add-on → the extracted package's `manifest.json` (not the repository-root source `manifest.json`)
+- Safari: `./build_safari.sh` (registers the generated app/appex), then Safari → Settings → Extensions → enable githubCache
   (Develop → Allow Unsigned Extensions may be required)
 
 ## 1. Popup loads
@@ -92,10 +93,11 @@ Notes (2026-12-08, CDP-driven Chrome for Testing 157.0.8103.78, fresh profile, s
 - Google AI input mounts asynchronously after the answer streams; the injector finds it whenever the user clicks, so probe timing only.
 - Safari live session (AX-driven, clean rebuild + Safari restart): popup loads the split bundle, auto-detect filled octocat/Hello-World (`master`) on open; earlier same-day session verified Fetch (`Sukses` via jsDelivr), insert after a typed draft (draft preserved), Auto-Send toggled 0→1 and status `Terkirim` with the Google tab submitting. Safari awaits `executeScript` promises like Chromium.
 - Safari skipped by owner: slash-branch resolve and torvalds/linux caps inside Safari (both Chromium-proven: `BV/1.114`, 67,209 files capped 500/250).
-- Refactor: `popup.js` (1,059 lines) split into `lib-config.js` / `lib-fetch.js` / `lib-google.js` / `lib-render.js` + 234-line entry `popup.js`; Safari appex, Chrome folder and Firefox zip all verified to contain the 5 JS files; Chromium CDP regression (driver1) re-passed after the refactor; `npm run check` + 36/36 tests.
+- Refactor: `popup.js` (1,059 lines) split into `lib-config.js` / `lib-fetch.js` / `lib-google.js` / `lib-render.js` + 234-line entry `popup.js`; Safari appex, Chrome folder and Firefox zip all verified to contain the 5 JS files at the time (before the locale split; current packages also include `locale/en.js` and `locale/id.js`); Chromium CDP regression (driver1) re-passed after the refactor; `npm run check` + 36/36 tests.
 - Item-4 (2.1.0): session-only token mode (popup checkbox, unit-tested), targets raised to 36px, headless Chromium browser smoke script added for local runs (`tests/browser-smoke.mjs`, no deps; GitHub Actions workflow disabled for now, no Actions subscription yet). Safari clean rebuild (quit Safari, wipe `build/` + `.xmake`, rebuild, relaunch; unsigned allowance via Settings) loads the new bundle: popup AX shows the new session-token checkbox, auto-detect still fills octocat/Hello-World + master.
 - Safari slash/caps (run completed, then stopped by owner for machine load): auto-detect resolved `BV/1.114` from `/tree/BV/1.114` in Safari; fetch succeeded via GitHub API (badge `api`, summary `Batch Parts (942) & Categories (13)`, status `Sukses memuat 9418 file (GitHub API).`). File-list cap verified in Safari AX (500 file buttons + `Menampilkan 500 dari 9418 file` notice). Part-button cap (250) not directly observed in Safari (collapsed details excluded from AX tree; Chromium-verified).
 - Browser smoke extended: search filter/clear and Reset-token assertions pass locally on Chromium (11 checks); search/Reset boxes above now covered on Chromium, still unit-only on Safari.
 - Safari UI verify on the redesigned bundle (clean rebuild: quit Safari, wipe `build/` + `.xmake`, rebuild, relaunch): the unsigned-extension allowance resets per launch (Developer pane checkbox `Allow unsigned extensions` was 0; toggling it on restored the toolbar button). Popup AX then shows the new UI: action-bar buttons without emoji (`Fetch Struktur`, `Kirim Konteks (Tanya AI)`), `Pengiriman` group heading, session-token checkbox (`Sesi ini saja…`, value=0), auto-detect filled octocat/Hello-World + master.
 - Correction (owner): Pengiriman is a Konfigurasi-style collapsible dropdown (`<details>`), not a modal — the settings-modal iteration was replaced before release. Safari AX check: summary click expands the section (option checkboxes appear in AX, 0→2 visible in that probe); Chromium screenshot shows the collapsed `Pengiriman · Auto-Send` summary row.
 - Windows (2026-12-09, Chrome for Testing 159.0.8154.59 win64, `tests/browser-smoke.mjs`): 12/12 checks pass — auto-detect octocat/Hello-World (`master`), Fetch via jsDelivr sequential path (`Loaded 1 files (jsDelivr, no API quota)`), clipboard fallback, search filter/clear, Reset clears token. Harness fixes this uncovered: branded Chrome/Edge 158 ignore `--load-extension` (use CDP `Extensions.loadUnpacked` returned ID instead of guessing); the path-hash extension ID is UTF-16LE on win32, UTF-8 elsewhere; `findChrome()` falls back to `os.homedir()` when `HOME` is unset and knows puppeteer-cache `chrome-win64` / `chrome-headless-shell-win64` paths. Note: `chrome-headless-shell` does not support extensions — use full Chrome for Testing.
+- Current package contents (after the locale split): the Chrome folder, Firefox ZIP, and Safari appex `Contents/Resources/` contain 7 JS files—`locale/en.js`, `locale/id.js`, `lib-config.js`, `lib-fetch.js`, `lib-google.js`, `lib-render.js`, `popup.js`—plus `popup.html` and a package manifest. Edit repository sources and rebuild; do not edit `build/` outputs or generated Safari `Contents/Resources/` copies.

@@ -35,62 +35,9 @@ const DEFAULT_CFG = {
 };
 
 const LANG_KEY = "ext_lang";
-const I18N = {
-  en: {
-    langLabel: "Language", fetchStruct: "Fetch Structure", sendContext: "Send Context (Ask AI)",
-    pengiriman: "Sending", optAutoSend: "Auto-Send (send immediately)",
-    optAutoClose: "Auto-Close (close popup after click)", optCompact: "Compact (saves characters for batches > 1 file)",
-    configSummary: "Project & Repo Configuration", tokenOptional: "GITHUB_TOKEN (optional):",
-    tokenHint: "Stored as-is in extension localStorage. Use a fine-grained read-only PAT (Contents), or leave empty for public repos.",
-    tokenSession: "Session only, don't store the token permanently",
-    contextLabel: "WORK CONTEXT (variables: {REPO_URL}, {BLOB_BASE}, {NAME}, {PROJECT}, {BRANCH}):",
-    autoDetect: "Auto-Detect from GitHub Tab", resetDefault: "Reset Defaults",
-    searchPh: "Search files in repository...", searchLabel: "Search files in repository", clearSearch: "Clear search",
-    statusReady: "Ready.", sourceBadgeTitle: "File structure source",
-    noGithubTab: "No GitHub tab is open in this window.", openRepoFirst: "Open a GitHub repository page (user/repo) first.",
-    detectingBranch: "Detecting the default branch for {repo}...", detected: "Detected: {repo} ({branch})",
-    repoInvalid: "REPO_URL is invalid (must be a GitHub URL).", fetching: "Fetching {repo} ({branch})...",
-    fetchSuccess: "Loaded {n} files ({via}).", fetchFailed: "Fetch failed: {err}",
-    viaCdn: "jsDelivr, no API quota", viaUngh: "ungh.cc, no API quota",
-    resetDone: "Configuration reset. REPO_URL/BRANCH kept; click Fetch Structure to reload.",
-    repoDetectedFetch: "Repo detected. Click 'Fetch Structure' to load files.",
-    sentOk: "Sent: {title}", insertedOnly: "Inserted into the Google tab, not sent yet (click Send in the target tab): {title}",
-    copiedClip: "Copied to clipboard: {title}",
-    emptyPartsHtml: "Click <b>Fetch Structure</b> in Configuration to load Parts &amp; Categories.",
-    emptyIntro: "No project structure yet. Open ", emptyConfig: "Configuration", emptyMid: " above, then click ",
-    emptyFetch: "Fetch Project Structure",
-    capFiles: "Showing {shown} of {total} files. Narrow your search to see more.",
-    capParts: "Showing {shown} of {total} parts. Use search / categories for the rest.",
-    noMatch: "No files match \"{q}\""
-  },
-  id: {
-    langLabel: "Bahasa", fetchStruct: "Fetch Struktur", sendContext: "Kirim Konteks (Tanya AI)",
-    pengiriman: "Pengiriman", optAutoSend: "Auto-Send (langsung kirim pesan)",
-    optAutoClose: "Auto-Close (tutup popup setelah klik)", optCompact: "Compact (hemat karakter untuk batch > 1 file)",
-    configSummary: "Konfigurasi Project & Repo", tokenOptional: "GITHUB_TOKEN (opsional):",
-    tokenHint: "Tersimpan apa adanya di localStorage ekstensi. Pakai fine-grained PAT read-only (Contents), atau kosongkan untuk repo publik.",
-    tokenSession: "Sesi ini saja, jangan simpan token permanen",
-    contextLabel: "KONTEKS KERJA (variabel: {REPO_URL}, {BLOB_BASE}, {NAME}, {PROJECT}, {BRANCH}):",
-    autoDetect: "Auto-Detect dari Tab GitHub", resetDefault: "Reset Default",
-    searchPh: "Cari file di repositori...", searchLabel: "Cari file di repositori", clearSearch: "Hapus pencarian",
-    statusReady: "Siap.", sourceBadgeTitle: "Sumber struktur file",
-    noGithubTab: "Tidak ada tab GitHub yang terbuka di jendela ini.", openRepoFirst: "Buka halaman repositori GitHub (user/repo) terlebih dahulu.",
-    detectingBranch: "Mendeteksi default branch untuk {repo}...", detected: "Terdeteksi: {repo} ({branch})",
-    repoInvalid: "REPO_URL tidak valid (harus format GitHub).", fetching: "Mengambil {repo} ({branch})...",
-    fetchSuccess: "Sukses memuat {n} file ({via}).", fetchFailed: "Gagal fetch: {err}",
-    viaCdn: "jsDelivr, tanpa kuota API", viaUngh: "ungh.cc, tanpa kuota API",
-    resetDone: "Konfigurasi direset. REPO_URL/BRANCH disimpan; klik Fetch Struktur untuk memuat ulang.",
-    repoDetectedFetch: "Repo terdeteksi. Klik 'Fetch Struktur' untuk memuat file.",
-    sentOk: "Terkirim: {title}", insertedOnly: "Disisipkan ke tab Google, belum terkirim (klik Kirim di tab tujuan): {title}",
-    copiedClip: "Disalin ke clipboard: {title}",
-    emptyPartsHtml: "Klik <b>Fetch Struktur</b> di Konfigurasi untuk memuat Part &amp; Kategori.",
-    emptyIntro: "Belum ada struktur proyek. Buka ", emptyConfig: "Konfigurasi", emptyMid: " di atas lalu klik ",
-    emptyFetch: "Fetch Struktur Proyek",
-    capFiles: "Menampilkan {shown} dari {total} file. Persempit pencarian untuk melihat lainnya.",
-    capParts: "Menampilkan {shown} dari {total} part. Gunakan pencarian / kategori untuk lainnya.",
-    noMatch: "Tidak ada file cocok dengan \"{q}\""
-  }
-};
+// English is the canonical locale (locale/en.js). locale/id.js is an optional
+// translation overlay; t() falls back to English for missing keys.
+const I18N = { en: LOCALE_EN, id: LOCALE_ID };
 
 function getLang() {
   try {
@@ -102,8 +49,8 @@ function getLang() {
 }
 
 function t(key, params = {}) {
-  const dict = I18N[getLang()] || I18N.id;
-  let s = dict[key] || I18N.id[key] || key;
+  const dict = I18N[getLang()] || I18N.en;
+  let s = dict[key] ?? I18N.en[key] ?? key;
   for (const [k, v] of Object.entries(params)) s = s.split("{" + k + "}").join(String(v));
   return s;
 }

@@ -21,6 +21,8 @@ $ChromeManifestJson = ($ManifestChrome | ConvertTo-Json -Depth 10) + "`n"
 foreach ($File in @("popup.html", "lib-config.js", "lib-fetch.js", "lib-google.js", "lib-render.js", "popup.js")) {
     Copy-Item -Force -Path $File -Destination (Join-Path $ChromeDir $File)
 }
+New-Item -ItemType Directory -Force -Path (Join-Path $ChromeDir "locale") | Out-Null
+Copy-Item -Force -Path "locale\en.js", "locale\id.js" -Destination (Join-Path $ChromeDir "locale")
 
 if (Test-Path $ChromeZip) { Remove-Item -Force $ChromeZip }
 Compress-Archive -Path "$ChromeDir\*" -DestinationPath $ChromeZip -CompressionLevel Optimal
@@ -49,6 +51,8 @@ $FxManifestJson = ($ManifestFx | ConvertTo-Json -Depth 10) + "`n"
 foreach ($File in @("popup.html", "lib-config.js", "lib-fetch.js", "lib-google.js", "lib-render.js", "popup.js")) {
     Copy-Item -Force -Path $File -Destination (Join-Path $FirefoxStage $File)
 }
+New-Item -ItemType Directory -Force -Path (Join-Path $FirefoxStage "locale") | Out-Null
+Copy-Item -Force -Path "locale\en.js", "locale\id.js" -Destination (Join-Path $FirefoxStage "locale")
 
 if (Test-Path $FirefoxZip) { Remove-Item -Force $FirefoxZip }
 Compress-Archive -Path "$FirefoxStage\*" -DestinationPath $FirefoxZip -CompressionLevel Optimal

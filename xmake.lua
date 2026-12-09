@@ -31,6 +31,10 @@ target("githubCache")
         for _, f in ipairs({"popup.html", "lib-config.js", "lib-fetch.js", "lib-google.js", "lib-render.js", "popup.js", "manifest.json"}) do
             os.cp(f, appex_contents .. "/Resources/")
         end
+        os.mkdir(appex_contents .. "/Resources/locale")
+        for _, f in ipairs({"en.js", "id.js"}) do
+            os.cp("locale/" .. f, appex_contents .. "/Resources/locale/" .. f)
+        end
 
         os.execv("xattr", {"-cr", app})
         os.execv("codesign", {"--force", "--sign", "-", "--entitlements", "extension/ext.entitlements", appex})

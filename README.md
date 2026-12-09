@@ -20,7 +20,7 @@ Ekstensi browser lintas platform (**Safari macOS**, **Chrome / Chromium**, & **F
 
 ### 1. Google Chrome / Brave / Edge (Chromium)
 
-Siapkan folder build bersih yang hanya berisi aset ekstensi (tanpa file Objective-C/xmake maupun peringatan manifest Firefox):
+Buat paket Chrome yang bersih dan dapat dimuat di `build/chrome/` dari file sumber popup, skrip root, dan `locale/` (tanpa file Objective-C/xmake maupun peringatan manifest Firefox):
 
 ```bash
 ./build_chrome.sh
@@ -43,7 +43,7 @@ Setelah build selesai:
 1. Buka **Safari → Settings → Extensions** (aktifkan *Develop → Allow Unsigned Extensions* jika diperlukan).
    Catatan: "Allow Unsigned Extensions" reset setiap Safari diluncurkan ulang — aktifkan lagi di menu Develop bila tombol ekstensi hilang dari toolbar.
 2. Centang **githubCache** dan pilih **Always Allow on Every Website** agar injeksi ke tab Google AI berjalan lancar.
-Hasil build juga menghasilkan `build/githubCache-safari.dmg` (DMG drag-to-Applications: seret `githubCache.app` ke folder Applications) untuk distribusi.
+Hasil build juga menghasilkan `build/githubCache-safari.dmg` (DMG drag-to-Applications: seret `githubCache.app` hasil build ke folder Applications) untuk distribusi. DMG berisi salinan paket hasil build di bawah `Contents/Resources/`; edit file sumber di root repo dan `locale/`, lalu build ulang, jangan edit bundle hasil build tersebut.
 
 ### 3. Linux / Ubuntu (Firefox Reguler)
 
@@ -54,7 +54,7 @@ Kemas paket ekstensi menggunakan skrip build Firefox:
 ```
 
 Arsip akan dihasilkan di `build/firefox/githubCache-firefox.zip`:
-- **Uji Coba Sementara**: Buka `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on...** → pilih `manifest.json`.
+- **Uji Coba Sementara**: Ekstrak `build/firefox/githubCache-firefox.zip`, buka `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on...** → pilih `manifest.json` di dalam folder hasil ekstrak.
 - **Instalasi Permanen (Self-Distribution)**: Upload `build/firefox/githubCache-firefox.zip` ke **addons.mozilla.org (AMO Developer Hub)** dengan opsi **"On your own"** (*unlisted*), lalu pasang file `.xpi` hasil tanda tangan Mozilla melalui `about:addons` → **Install Add-on From File...**.
 
 
@@ -75,16 +75,18 @@ Hasil smoke per browser tercatat di `docs/smoke-checklist.md`.
 
 ```text
 githubCache/
-├── app/                  # Wrapper aplikasi host macOS (Cocoa)
-├── extension/            # Handler Safari Web Extension (Objective-C)
-├── manifest.json         # Konfigurasi WebExtension Manifest V3 (sumber; build scripts menyalin versi per-browser)
+├── app/                  # Sumber wrapper aplikasi host macOS (Cocoa)
+├── extension/            # Sumber handler Safari Web Extension (Objective-C)
+├── manifest.json         # Manifest sumber; builder Chrome/Firefox/Windows menulis salinan khusus paket, Safari menyalin apa adanya
 ├── popup.html            # Antarmuka popup ekstensi
 ├── popup.js              # Entry point popup: auto-detect repo, fetch struktur, inisialisasi UI
+├── locale/               # Sumber string UI: en.js (kanonik), id.js (overlay opsional)
 ├── lib-config.js         # Konstanta, konfigurasi, cache localStorage (quota-safe)
 ├── lib-fetch.js          # Fetch struktur repo (jsDelivr / ungh / GitHub API)
 ├── lib-google.js         # Injeksi pesan ke tab Google / Gemini
 ├── lib-render.js         # Render daftar file, Part & kategori
 ├── tests/                # node --test (npm test)
+├── build/                # Salinan paket hasil build (gitignored; jangan edit)
 ├── build_chrome.sh       # Folder build bersih untuk Chrome/Chromium
 ├── build_firefox.sh      # Paket Firefox (.zip), manifest sumber tidak diubah
 ├── build_safari.sh       # Build & registrasi appex macOS (xmake)

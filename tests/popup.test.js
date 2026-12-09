@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const popupSource = ["lib-config.js", "lib-fetch.js", "lib-google.js", "lib-render.js", "popup.js"]
+const popupSource = ["locale/en.js", "locale/id.js", "lib-config.js", "lib-fetch.js", "lib-google.js", "lib-render.js", "popup.js"]
   .map((f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8"))
   .join("\n")
   .replace(/\ninitExtension\(\);\s*$/, "\n");
@@ -836,4 +836,7 @@ test("i18n defaults to id and honors stored en (#i18n)", () => {
   assert.equal(ctx.getLang(), "en");
   assert.equal(ctx.t("fetchStruct"), "Fetch Structure");
   assert.equal(ctx.t("fetchSuccess", { n: 3, via: "cdn" }), "Loaded 3 files (cdn).");
+  vm.runInContext('I18N.en.__fallbackProbe = "English fallback";', ctx);
+  ctx.localStorage.setItem("ext_lang", "id");
+  assert.equal(ctx.t("__fallbackProbe"), "English fallback");
 });
