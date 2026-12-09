@@ -76,6 +76,7 @@ Use `https://github.com/torvalds/linux`.
 | Browser | Load | Fetch | Insert | Auto-send | Notes |
 |---|---|---|---|---|---|
 | Chrome for Testing 157.0.8103.78 (Chromium, CDP) | ☑ | ☑ | ☑ | ☑ | Signed-out Google AI Mode; see Notes |
+| Chrome for Testing 159.0.8154.59 (Windows, CDP smoke script) | ☑ | ☑ | — | — | `npm run smoke:browser` 12/12 pass; fetch via jsDelivr (sequential, no API quota) |
 | Firefox ______ | — | — | — | — | Not run: no Firefox binary installed locally |
 | Safari (live GUI session via AX) | ☑ | ☑ | ☑ | ☑ | Clean rebuild + restart verified; slash/linux in Safari skipped by owner (Chromium-proven); search/Reset unit-covered only |
 
@@ -97,3 +98,4 @@ Notes (2026-12-08, CDP-driven Chrome for Testing 157.0.8103.78, fresh profile, s
 - Browser smoke extended: search filter/clear and Reset-token assertions pass locally on Chromium (11 checks); search/Reset boxes above now covered on Chromium, still unit-only on Safari.
 - Safari UI verify on the redesigned bundle (clean rebuild: quit Safari, wipe `build/` + `.xmake`, rebuild, relaunch): the unsigned-extension allowance resets per launch (Developer pane checkbox `Allow unsigned extensions` was 0; toggling it on restored the toolbar button). Popup AX then shows the new UI: action-bar buttons without emoji (`Fetch Struktur`, `Kirim Konteks (Tanya AI)`), `Pengiriman` group heading, session-token checkbox (`Sesi ini saja…`, value=0), auto-detect filled octocat/Hello-World + master.
 - Correction (owner): Pengiriman is a Konfigurasi-style collapsible dropdown (`<details>`), not a modal — the settings-modal iteration was replaced before release. Safari AX check: summary click expands the section (option checkboxes appear in AX, 0→2 visible in that probe); Chromium screenshot shows the collapsed `Pengiriman · Auto-Send` summary row.
+- Windows (2026-12-09, Chrome for Testing 159.0.8154.59 win64, `tests/browser-smoke.mjs`): 12/12 checks pass — auto-detect octocat/Hello-World (`master`), Fetch via jsDelivr sequential path (`Loaded 1 files (jsDelivr, no API quota)`), clipboard fallback, search filter/clear, Reset clears token. Harness fixes this uncovered: branded Chrome/Edge 158 ignore `--load-extension` (use CDP `Extensions.loadUnpacked` returned ID instead of guessing); the path-hash extension ID is UTF-16LE on win32, UTF-8 elsewhere; `findChrome()` falls back to `os.homedir()` when `HOME` is unset and knows puppeteer-cache `chrome-win64` / `chrome-headless-shell-win64` paths. Note: `chrome-headless-shell` does not support extensions — use full Chrome for Testing.

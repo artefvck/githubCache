@@ -10,7 +10,7 @@ Ekstensi browser lintas platform (**Safari macOS**, **Chrome / Chromium**, & **F
 - **Batching Otomatis (Maks. 10 File)**: Membagi seluruh file repositori ke dalam paket `Part 1/N`, `Part 2/N`, serta pengelompokan otomatis berdasarkan folder/kategori.
 - **Konteks Kerja Dinamis**: Template *prompt* awal dapat diedit langsung dari UI ekstensi dengan variabel otomatis (`{REPO_URL}`, `{BLOB_BASE}`, `{NAME}`, `{PROJECT}`, `{BRANCH}`).
 - **Antarmuka Dwibahasa**: UI popup dalam Bahasa Indonesia atau English; bahasa default ikut bahasa browser, dapat diganti di Konfigurasi. Pilihan disimpan.
-- **Bebas Rate Limit GitHub API**: Struktur file repo publik diambil lewat jsDelivr Data API, lalu ungh.cc (keduanya 0 kuota GitHub API). GitHub API hanya dipakai sebagai cadangan terakhir, atau sebagai sumber utama bila `GITHUB_TOKEN` diisi (5.000 req/jam + cache ETag).
+- **Bebas Rate Limit GitHub API**: Struktur file repo publik diambil **berurutan** lewat jsDelivr Data API, lalu ungh.cc (keduanya 0 kuota GitHub API). Berurutan, bukan race: cache edge yang stale menjawab paling cepat, jadi race selalu memilih data lama. Bila `GITHUB_TOKEN` diisi, GitHub API menjadi sumber utama (5.000 req/jam + cache ETag) dan hanya turun ke jsDelivr/ungh bila gagal; tanpa token GitHub API adalah cadangan terakhir. Semua request tree memakai `cache: no-store` agar listing lama tidak disajikan dari cache HTTP browser.
 
 > Repo privat? Isi `GITHUB_TOKEN` di Konfigurasi. Centang "Sesi ini saja" bila token tidak boleh tersimpan permanen (token hanya hidup di sesi popup ini). Tanpa token, kuota `api.github.com` hanya 60 req/jam per IP tetapi hampir tidak pernah tersentuh karena dua sumber gratis di atas menangani repo publik (termasuk repo besar seperti `torvalds/linux`).
 
@@ -60,6 +60,8 @@ Arsip akan dihasilkan di `build/firefox/githubCache-firefox.zip`:
 
 ## Pengembangan & Pengujian
 
+Prasyarat: Node >= 22 (lihat `engines` di `package.json`).
+
 ```bash
 npm run check          # pemeriksaan sintaks semua file JS
 npm test                # unit test (node --test)
@@ -87,6 +89,4 @@ githubCache/
 ├── build_firefox.sh      # Paket Firefox (.zip), manifest sumber tidak diubah
 ├── build_safari.sh       # Build & registrasi appex macOS (xmake)
 ├── build_windows.ps1     # Padanan build Chrome/Firefox untuk Windows (PowerShell)
-├── xmake.lua             # Konfigurasi build native macOS
-└── anti-slop/            # Audit findings (antislop mode after)
-```
+└── xmake.lua             # Konfigurasi build native macOS

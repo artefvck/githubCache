@@ -8,7 +8,7 @@ Cross-platform browser extension (**Safari macOS**, **Chrome / Chromium**, & **F
 - **Automatic Batching (Max 10 Files)**: Splits all repository files into `Part 1/N`, `Part 2/N` packages, plus automatic grouping by folder/category.
 - **Dynamic Work Context**: The initial prompt template can be edited directly in the extension UI with automatic variables (`{REPO_URL}`, `{BLOB_BASE}`, `{NAME}`, `{PROJECT}`, `{BRANCH}`).
 - **Auto-Send & Compact Mode**: Supports automatic message sending to the AI input box, plus a character-saving mode for multi-file batches.
-- **GitHub API Rate-Limit Free**: Public repo file structures are fetched via the jsDelivr Data API, then ungh.cc (both use 0 GitHub API quota). The GitHub API is only used as a last-resort fallback, or as the primary source if `GITHUB_TOKEN` is set (5,000 req/hour + ETag cache).
+- **GitHub API Rate-Limit Free**: Public repo file structures are fetched **sequentially** via the jsDelivr Data API, then ungh.cc (both use 0 GitHub API quota). Sequential, not raced: a stale edge cache answers fastest, so a race would always pick the old listing. If `GITHUB_TOKEN` is set, the GitHub API becomes the primary source (5,000 req/hour + ETag cache) and only falls back to jsDelivr/ungh on failure; without a token it is the last resort. All tree requests use `cache: no-store` so old listings are never served from the browser HTTP cache.
 - **Bilingual Interface**: Popup UI in English or Indonesian; auto-detected from your browser language, switchable in Configuration (`cfgLang`). Your choice is remembered.
 
 > Private repo? Enter `GITHUB_TOKEN` in Configuration. Check "Session only" if the token must not be stored permanently (it then lives only for this popup session). Without a token, `api.github.com` quota is only 60 req/hour per IP, but it's hardly ever touched because the two free sources above handle public repos (including big ones like `torvalds/linux`).
@@ -60,6 +60,8 @@ Output goes to `build/firefox/githubCache-firefox.zip`:
 
 ## Development & Testing
 
+Prerequisite: Node >= 22 (see `engines` in `package.json`).
+
 ```bash
 npm run check          # syntax checks for all JS files
 npm test                # unit tests (node --test)
@@ -88,8 +90,7 @@ githubCache/
 ├── build_firefox.sh      # Firefox package (.zip), source manifest untouched
 ├── build_safari.sh       # Build & register macOS appex (xmake) + DMG
 ├── build_windows.ps1     # Windows PowerShell equivalent of Chrome/Firefox builds
-├── xmake.lua             # Native macOS build config
-└── anti-slop/            # Audit findings (antislop mode after)
+└── xmake.lua             # Native macOS build config
 ```
 
 ---
