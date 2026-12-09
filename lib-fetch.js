@@ -10,7 +10,9 @@ function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
       externalSignal.addEventListener("abort", onExternalAbort, { once: true });
     }
   }
-  return fetch(url, { ...options, signal: controller.signal }).finally(() => {
+  // no-store: never serve a tree listing from the browser HTTP cache; the
+  // (manual) ETag/304 path in fetchTreeFromApi still validates freshness.
+  return fetch(url, { cache: "no-store", ...options, signal: controller.signal }).finally(() => {
     clearTimeout(timer);
     if (externalSignal && onExternalAbort) externalSignal.removeEventListener("abort", onExternalAbort);
   });
@@ -103,30 +105,48 @@ async function fetchTreeFromUngh(owner, repo, ref, signal) {
 
 async function fetchRepoTree(owner, repo, ref) {
   const errors = [];
-  const sharedController = new AbortController();
-
-  try {
-    const winner = await Promise.any([
-      fetchTreeFromCdn(owner, repo, ref, sharedController.signal).then((paths) => ({ source: "cdn", paths })),
-      fetchTreeFromUngh(owner, repo, ref, sharedController.signal).then((paths) => ({ source: "ungh", paths }))
-    ]);
-    sharedController.abort();
-    return { files: normalizeTreePaths(winner.paths), source: winner.source };
-  } catch (err) {
-    sharedController.abort();
-    const innerErrors = err?.errors || [err];
-    for (const innerErr of innerErrors) errors.push(innerErr?.message || String(innerErr));
-  }
-
-  try {
+  let apiTried = false;
+  const tryApi = async () => {
+    apiTried = true;
     const paths = await fetchTreeFromApi(owner, repo, ref);
     return { files: normalizeTreePaths(paths), source: "api" };
+  };
+
+  // With a token the GitHub API is authoritative and cheap (ETag/304, 5k req/h),
+  // so README's token-primary promise holds. Without one it stays last (60 req/h/IP).
+  if ((loadConfig().TOKEN || "").trim()) {
+    try {
+      return await tryApi();
+    } catch (err) {
+      errors.push(err?.message || String(err));
+    }
+  }
+
+  // jsDelivr before ungh, sequentially: a stale edge cache answers fastest, so
+  // racing picks stale ungh data over a slower fresh jsDelivr listing.
+  try {
+    const paths = await fetchTreeFromCdn(owner, repo, ref);
+    return { files: normalizeTreePaths(paths), source: "cdn" };
   } catch (err) {
     errors.push(err?.message || String(err));
+  }
+  try {
+    const paths = await fetchTreeFromUngh(owner, repo, ref);
+    return { files: normalizeTreePaths(paths), source: "ungh" };
+  } catch (err) {
+    errors.push(err?.message || String(err));
+  }
+  if (!apiTried) {
+    try {
+      return await tryApi();
+    } catch (err) {
+      errors.push(err?.message || String(err));
+    }
   }
 
   throw new Error(errors.join(" | "));
 }
+
 
 async function detectDefaultBranch(owner, repo) {
   try {

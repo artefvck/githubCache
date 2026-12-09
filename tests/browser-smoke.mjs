@@ -11,7 +11,7 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,7 +26,7 @@ function check(cond, msg) {
 
 function findChrome() {
   if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
-  const home = process.env.HOME || "";
+  const home = process.env.HOME || homedir();
   const roots = [
     path.join(home, ".cache/puppeteer/chrome"),
     path.join(home, ".cache/puppeteer/chrome-headless-shell"),
@@ -40,20 +40,22 @@ function findChrome() {
           path.join(root, v, "chrome-headless-shell-linux64/chrome-headless-shell"),
           path.join(root, v, "chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
           path.join(root, v, "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
+          path.join(root, v, "chrome-win64/chrome.exe"),
+          path.join(root, v, "chrome-headless-shell-win64/chrome-headless-shell.exe"),
         ]) {
           if (existsSync(cand)) return cand;
         }
       }
     } catch {}
   }
-  for (const cand of ["/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable"]) {
+  for (const cand of ["/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "C:/Program Files/Google/Chrome/Application/chrome.exe"]) {
     if (existsSync(cand)) return cand;
   }
   return null;
 }
 
 const extId = (p) => {
-  const h = createHash("sha256").update(p, "utf8").digest();
+  const h = createHash("sha256").update(p, process.platform === "win32" ? "utf16le" : "utf8").digest();
   let s = "";
   for (let i = 0; i < 16; i++) s += String.fromCharCode(97 + (h[i] >> 4)) + String.fromCharCode(97 + (h[i] & 15));
   return s;
@@ -69,8 +71,8 @@ const args = [
   "--remote-debugging-port=0",
   `--user-data-dir=${profile}`,
   `--load-extension=${extDir}`,
-  "--no-first-run",
   "--disable-dev-shm-usage",
+  "--disable-features=DisableLoadExtensionCommandLineSwitch",
 ];
 if (!process.env.SMOKE_HEADED) args.push("--headless=new");
 args.push("about:blank");
@@ -105,6 +107,13 @@ try {
     ws.send(JSON.stringify(payload));
     return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
   };
+  let extensionId = "";
+  try {
+    const loaded = await send("Extensions.loadUnpacked", { path: extDir });
+    extensionId = loaded?.id || "";
+  } catch {}
+  if (!extensionId) extensionId = extId(extDir);
+  check(!!extensionId, `extension loaded (${extensionId})`);
   const newTarget = async (url) => {
     const { targetId } = await send("Target.createTarget", { url });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -130,7 +139,7 @@ try {
   await waitFor(gh.sessionId, "location.href", (v) => String(v).includes("github.com/octocat"), "github tab");
   check(true, "github tab loaded");
 
-  const pop = await newTarget(`chrome-extension://${extId(extDir)}/popup.html`);
+  const pop = await newTarget(`chrome-extension://${extensionId}/popup.html`);
   const repo = await waitFor(pop.sessionId, "document.getElementById('cfgRepoUrl')?.value||''", (v) => v === "https://github.com/octocat/Hello-World", "popup auto-detect");
   check(repo === "https://github.com/octocat/Hello-World", "popup auto-detect fills REPO_URL");
   const branch = await ev(pop.sessionId, "document.getElementById('cfgBranch')?.value||''");

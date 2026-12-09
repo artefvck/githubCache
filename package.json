@@ -1,6 +1,7 @@
 {
   "name": "githubcache",
   "version": "2.1.0",
+  "engines": { "node": ">=22" },
   "private": true,
   "description": "Universal GitHub githubCache browser extension",
   "scripts": {

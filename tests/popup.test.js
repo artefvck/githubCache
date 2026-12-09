@@ -253,40 +253,58 @@ test("render cache rebuilds when active categories change", () => {
   assert.deepEqual(fileNames(document), ["two.js"]);
 });
 
-test("fetchRepoTree races free sources, cancels loser, skips GitHub API on success", async () => {
+test("fetchRepoTree prefers jsDelivr even when ungh answers first (stale cache wins races)", async () => {
   const ctx = makeContext();
-  let apiCalled = 0;
-  let loserCancelled = false;
-
-  ctx.fetchTreeFromCdn = (owner, repo, ref, signal) =>
-    new Promise((_, reject) => {
-      signal.addEventListener("abort", () => {
-        loserCancelled = true;
-        reject(new Error("aborted"));
-      }, { once: true });
-    });
-  ctx.fetchTreeFromUngh = async () => ["from-ungh.js"];
-  ctx.fetchTreeFromApi = async () => { apiCalled++; return ["from-api.js"]; };
-
-  const result = await ctx.fetchRepoTree("o", "r", "main");
-  assert.equal(result.source, "ungh");
-  assert.deepEqual(Array.from(result.files), ["from-ungh.js"]);
-  assert.equal(apiCalled, 0);
-  assert.equal(loserCancelled, true);
-});
-
-test("fetchRepoTree picks earliest free source that succeeds", async () => {
-  const ctx = makeContext();
+  let unghCalled = 0;
   ctx.fetchTreeFromCdn = async () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     return ["from-cdn.js"];
   };
-  ctx.fetchTreeFromUngh = async () => ["from-ungh.js"];
+  ctx.fetchTreeFromUngh = async () => { unghCalled++; return ["from-ungh.js"]; };
   ctx.fetchTreeFromApi = async () => ["from-api.js"];
+
   const result = await ctx.fetchRepoTree("o", "r", "main");
-  assert.equal(result.source, "ungh");
-  assert.deepEqual(Array.from(result.files), ["from-ungh.js"]);
+  assert.equal(result.source, "cdn");
+  assert.deepEqual(Array.from(result.files), ["from-cdn.js"]);
+  assert.equal(unghCalled, 0);
 });
+
+test("fetchRepoTree uses GitHub API first when a token is configured", async () => {
+  const ctx = makeContext();
+  ctx.localStorage.setItem(CFG_KEY, JSON.stringify({
+    REPO_URL: "https://github.com/o/r",
+    BRANCH: "main",
+    TOKEN: "test-token"
+  }));
+  let cdnCalled = 0;
+  let unghCalled = 0;
+  ctx.fetchTreeFromApi = async () => ["from-api.js"];
+  ctx.fetchTreeFromCdn = async () => { cdnCalled++; return ["from-cdn.js"]; };
+  ctx.fetchTreeFromUngh = async () => { unghCalled++; return ["from-ungh.js"]; };
+
+  const result = await ctx.fetchRepoTree("o", "r", "main");
+  assert.equal(result.source, "api");
+  assert.deepEqual(Array.from(result.files), ["from-api.js"]);
+  assert.equal(cdnCalled, 0);
+  assert.equal(unghCalled, 0);
+});
+
+test("fetchRepoTree falls back to jsDelivr when the token API call fails", async () => {
+  const ctx = makeContext();
+  ctx.localStorage.setItem(CFG_KEY, JSON.stringify({
+    REPO_URL: "https://github.com/o/r",
+    BRANCH: "main",
+    TOKEN: "test-token"
+  }));
+  ctx.fetchTreeFromApi = async () => { throw new Error("api down"); };
+  ctx.fetchTreeFromCdn = async () => ["from-cdn.js"];
+  ctx.fetchTreeFromUngh = async () => ["from-ungh.js"];
+
+  const result = await ctx.fetchRepoTree("o", "r", "main");
+  assert.equal(result.source, "cdn");
+  assert.deepEqual(Array.from(result.files), ["from-cdn.js"]);
+});
+
 
 test("fetchRepoTree uses GitHub API only after both free sources fail", async () => {
   const ctx = makeContext();
